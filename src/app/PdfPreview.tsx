@@ -10,6 +10,7 @@ import {
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
 import { Icon } from "./icons";
+import { StatusZoomToolbar } from "./status-zoom-slot";
 
 interface PageSlot {
   pageNumber: number;
@@ -38,10 +39,13 @@ function clampZoom(value: number): number {
 export function PdfPreview({
   source,
   onConvert,
+  zoomVisible = true,
 }: {
   source: PdfSource;
   /** 传入后才在工具栏显示「转 Markdown」按钮（磁盘 PDF 才提供，TeX 编译产物不提供）。 */
   onConvert?: () => Promise<void> | void;
+  /** 缩放工具栏是否 portal 到状态栏；TeX 编译预览在源码模式下不显示。 */
+  zoomVisible?: boolean;
 }) {
   const [converting, setConverting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -345,19 +349,21 @@ export function PdfPreview({
             />
             <span className="pdf-page-total">/ {total}</span>
           </form>
-          {/* 缩放控件与其他预览一致（共用 .zoom-toolbar），位于工具栏右列。 */}
-          <DiagramZoomToolbar
-            className="pdf-zoom-controls"
-            label={t("页面缩放")}
-            mode={mode}
-            zoom={Math.round(zoom * 100)}
-            min={Math.round(ZOOM_MIN * 100)}
-            max={Math.round(ZOOM_MAX * 100)}
-            step={Math.round(ZOOM_STEP * 100)}
-            onZoomChange={changeZoom}
-            onFit={applyDefault}
-            onFitWidth={applyFitWidth}
-          />
+          {/* 缩放控件与其他预览一致（共用 .zoom-toolbar），portal 到状态栏。 */}
+          <StatusZoomToolbar visible={zoomVisible}>
+            <DiagramZoomToolbar
+              className="pdf-zoom-controls"
+              label={t("页面缩放")}
+              mode={mode}
+              zoom={Math.round(zoom * 100)}
+              min={Math.round(ZOOM_MIN * 100)}
+              max={Math.round(ZOOM_MAX * 100)}
+              step={Math.round(ZOOM_STEP * 100)}
+              onZoomChange={changeZoom}
+              onFit={applyDefault}
+              onFitWidth={applyFitWidth}
+            />
+          </StatusZoomToolbar>
           {/* 转换入口暂不展示：保留回调接线，工具栏只留页码与缩放。 */}
           {onConvert && (
             <>

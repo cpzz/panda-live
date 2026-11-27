@@ -56,6 +56,7 @@ import { Icon, PandaMark, fileIconForPath, type IconName } from "./icons";
 import { OutlinePanel } from "./OutlinePanel";
 import { PdfPreview, PdfDocumentPreview } from "./PdfPreview";
 import { OfficeDocumentPreview } from "./OfficePreview";
+import { StatusZoomSlotContext, StatusZoomToolbar } from "./status-zoom-slot";
 import {
   DiagramZoomToolbar,
   DiagramViewerDialog,
@@ -543,13 +544,15 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
         <p className="placeholder">{t("图表诊断：{0}", error)}</p>
       ) : (
         <div className="diagram-viewer">
-          <DiagramZoomToolbar
-            zoom={zoom}
-            mode={mode}
-            onZoomChange={changeZoom}
-            onFit={applyDefault}
-            onFitWidth={applyFitWidth}
-          />
+          <StatusZoomToolbar visible={enabled}>
+            <DiagramZoomToolbar
+              zoom={zoom}
+              mode={mode}
+              onZoomChange={changeZoom}
+              onFit={applyDefault}
+              onFitWidth={applyFitWidth}
+            />
+          </StatusZoomToolbar>
           <div className="diagram-viewer-body" ref={bodyRef}>
             <div
               className="diagram-viewer-sizing"
@@ -640,13 +643,15 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
         <p className="placeholder">{t("图表诊断：{0}", error)}</p>
       ) : (
         <div className="diagram-viewer">
-          <DiagramZoomToolbar
-            zoom={zoom}
-            mode={mode}
-            onZoomChange={changeZoom}
-            onFit={applyDefault}
-            onFitWidth={applyFitWidth}
-          />
+          <StatusZoomToolbar visible={enabled}>
+            <DiagramZoomToolbar
+              zoom={zoom}
+              mode={mode}
+              onZoomChange={changeZoom}
+              onFit={applyDefault}
+              onFitWidth={applyFitWidth}
+            />
+          </StatusZoomToolbar>
           <div className="diagram-viewer-body" ref={bodyRef}>
             <div className="diagram-viewer-sizing" style={width ? { width } : undefined}>
               {src ? (
@@ -781,17 +786,19 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   return (
     <div className="preview-pane html-preview-pane">
       <div className="diagram-viewer">
-        <DiagramZoomToolbar
-          zoom={zoom}
-          mode={mode}
-          onZoomChange={changeZoom}
-          onFit={applyDefault}
-          onFitWidth={applyFitWidth}
-          min={HTML_ZOOM_MIN}
-          max={HTML_ZOOM_MAX}
-          step={HTML_ZOOM_STEP}
-          label={t("HTML 缩放")}
-        />
+        <StatusZoomToolbar visible={enabled}>
+          <DiagramZoomToolbar
+            zoom={zoom}
+            mode={mode}
+            onZoomChange={changeZoom}
+            onFit={applyDefault}
+            onFitWidth={applyFitWidth}
+            min={HTML_ZOOM_MIN}
+            max={HTML_ZOOM_MAX}
+            step={HTML_ZOOM_STEP}
+            label={t("HTML 缩放")}
+          />
+        </StatusZoomToolbar>
         <iframe
           ref={frameRef}
           className="html-preview-frame"
@@ -875,13 +882,15 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
         <p className="placeholder">{t("图片加载失败：{0}", error)}</p>
       ) : (
         <div className="diagram-viewer">
-          <DiagramZoomToolbar
-            zoom={zoom}
-            mode={mode}
-            onZoomChange={changeZoom}
-            onFit={applyDefault}
-            onFitWidth={applyFitWidth}
-          />
+          <StatusZoomToolbar>
+            <DiagramZoomToolbar
+              zoom={zoom}
+              mode={mode}
+              onZoomChange={changeZoom}
+              onFit={applyDefault}
+              onFitWidth={applyFitWidth}
+            />
+          </StatusZoomToolbar>
           <div className="diagram-viewer-body" ref={bodyRef}>
             <div className="diagram-viewer-sizing" style={width ? { width } : undefined}>
               <img
@@ -1091,7 +1100,7 @@ function TexPreviewPane({
       {busy && (
         <p className="placeholder">{t("编译中…（首次编译需下载 TeX 宏包，可能需要几分钟）")}</p>
       )}
-      {texSource ? <PdfPreview source={texSource} /> : null}
+      {texSource ? <PdfPreview source={texSource} zoomVisible={enabled} /> : null}
       {result && !result.ok && result.diagnostics.length > 0 && (
         <ul className="tex-diagnostics">
           {result.diagnostics.map((diagnostic, index) => (
@@ -1568,6 +1577,12 @@ export function App() {
   const showExportButton =
     modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
 
+  // 状态栏预览缩放工具栏的 portal 挂载点（挂载后回填到 context 供各预览消费）。
+  const [zoomSlotEl, setZoomSlotEl] = useState<HTMLElement | null>(null);
+  // 稳定 ref 回调 + 同值短路：避免内联 ref 每次渲染被反复 detach/attach 引起多余渲染。
+  const attachZoomSlot = useCallback((el: HTMLDivElement | null): void => {
+    setZoomSlotEl((prev) => (prev === el ? prev : el));
+  }, []);
   // 源代码管理：工作区由用户选择且保持稳定；切换当前文件/文档不会改变已选工作区。
   const [gitRepoChoice, setGitRepoChoice] = useState<string | null>(null);
   const gitRepoOptions = useMemo(
@@ -2485,6 +2500,7 @@ export function App() {
   };
 
   return (
+    <StatusZoomSlotContext.Provider value={zoomSlotEl}>
     <div className="app" ref={appRef}>
       <header className="toolbar">
         <div className="brand" title="Panda Live">
@@ -3439,16 +3455,18 @@ export function App() {
         )}
         {active && (
           <span className="statusbar-meta">
+            {formatSize(active.size)}
+            {" · "}
             {active.format === "pdf"
-              ? `PDF · ${formatSize(active.size)} · ${t("只读")}`
+              ? `PDF · ${t("只读")}`
               : active.format === "image"
-                ? `${t("图片")} · ${formatSize(active.size)} · ${t("只读")}`
+                ? `${t("图片")} · ${t("只读")}`
                 : active.format === "docx"
-                  ? `Word · ${formatSize(active.size)} · ${t("只读")}`
+                  ? `Word · ${t("只读")}`
                   : active.format === "xlsx"
-                    ? `Excel · ${formatSize(active.size)} · ${t("只读")}`
+                    ? `Excel · ${t("只读")}`
                     : active.format === "pptx"
-                      ? `PowerPoint · ${formatSize(active.size)} · ${t("只读")}`
+                      ? `PowerPoint · ${t("只读")}`
                       : [
                           t(ENCODING_LABELS[active.encoding] ?? active.encoding),
                           active.eol.toUpperCase(),
@@ -3461,28 +3479,19 @@ export function App() {
           </span>
         )}
         <span className="statusbar-spacer" />
-        {active && !activeIsBinary && (
+        {active && !activeIsBinary && (state.mode === "source" || state.mode === "split" ? (
           <span className="statusbar-meta">
-            {formatSize(active.size)}
-            {" · "}
-            {state.mode === "wysiwyg"
-              ? t("所见即所得")
-              : t("行 {0}，列 {1}", cursor.line, cursor.column)}
+            {t("行 {0}，列 {1}", cursor.line, cursor.column)}
           </span>
-        )}
+        ) : state.mode === "wysiwyg" ? (
+          <span className="statusbar-meta">{t("所见即所得")}</span>
+        ) : null)}
         {active && !activeIsBinary && (
           <span className="statusbar-meta" role="status">
             {active.dirty ? t(" · 未保存") : t(" · 已保存")}
           </span>
         )}
-        <span className="statusbar-meta">
-          {workspace.roots.length === 0
-            ? t("无工作区")
-            : workspace.roots.length === 1
-              ? (workspace.roots[0]?.root.name ?? t("无工作区"))
-              : t("{0} 个工作区", workspace.roots.length)}
-        </span>
-        {state.mode !== "git" && (
+        {(state.mode === "source" || state.mode === "split") && (
           <>
             <DiffControls
               enabled={diffEnabled && !activeIsBinary}
@@ -3493,7 +3502,7 @@ export function App() {
               dirty={active?.dirty ?? false}
               mode={diffMode}
               baseLabel={diffBaselineLabel}
-              modeAvailable={state.mode !== "wysiwyg"}
+              modeAvailable
               onToggle={() => updateDiffOption(activeId, { enabled: !diffEnabled })}
               onModeChange={(mode) => updateDiffOption(activeId, { mode })}
               onRefresh={() => setDiffRefresh((value) => value + 1)}
@@ -3510,6 +3519,11 @@ export function App() {
             <span className="statusbar-divider" aria-hidden="true" />
           </>
         )}
+        {/* 预览缩放工具栏 portal 挂载点：有工具栏时显示，其后以 | 分隔紧跟通知历史按钮。 */}
+        <div className="statusbar-zoom">
+          <div ref={attachZoomSlot} className="statusbar-zoom-slot" />
+          <span className="statusbar-divider" aria-hidden="true" />
+        </div>
         <button
           type="button"
           className={
@@ -3602,5 +3616,6 @@ export function App() {
 
       {perfVisible && <PerformanceOverlay onClose={() => setPerfVisible(false)} />}
     </div>
+    </StatusZoomSlotContext.Provider>
   );
 }
