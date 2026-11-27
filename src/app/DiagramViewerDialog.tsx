@@ -315,7 +315,7 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
   const dialogRef = useFocusTrap(true);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(100);
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useState(true);
   const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(svg);
   const natural = useMemo(() => svgNaturalWidth(svg), [svg]);
   const changeZoom = useCallback(
@@ -369,6 +369,7 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
       >
         <header className="modal-header">
           <h2>{title || t("图表")}</h2>
+          <span className="diagram-viewer-esc-hint">{t("按Esc键退出")}</span>
           <div className="modal-header-actions">
             <button
               type="button"

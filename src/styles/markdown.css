@@ -860,6 +860,21 @@
 
 .diagram-viewer-modal .modal-header {
   flex-shrink: 0;
+  position: relative;
+}
+
+/* 标题栏居中的 Esc 退出提示：绝对定位不占布局，居中不随左右元素偏移；
+   用强调色 + 加粗 + 稍大字号突出显示。 */
+.diagram-viewer-esc-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .modal-header-actions {

@@ -132,6 +132,7 @@
   "修改 {0} 行": "Modified {0} lines",
   "图片较大（{0} MB），未自动加载": "Large image ({0} MB) not loaded automatically",
   "加载图片": "Load image",
+  "按Esc键退出": "Press Esc to close",
   "放大查看": "View larger",
   "图表缩放": "Diagram zoom",
   "图表查看": "Diagram viewer",
