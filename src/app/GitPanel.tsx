@@ -599,29 +599,29 @@ export function GitPanel({
       ]),
     );
   }, [repos]);
-  const repoPicker =
-    repos.length > 1 ? (
-      <label className="git-repo-picker">
-        <Icon name="folder" size={12} />
-        <select
-          className="git-repo-select"
-          aria-label={t("选择仓库")}
-          title={repos.find((repo) => repo.path === selectedRepo)?.path ?? ""}
-          value={selectedRepo ?? ""}
-          disabled={busy || committing}
-          onChange={(event) => {
-            if (busy || committing) return;
-            onSelectRepo(event.target.value);
-          }}
-        >
-          {repos.map((repo) => (
-            <option key={repo.path} value={repo.path}>
-              {repoLabels.get(repo.path) ?? repo.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    ) : null;
+  // 工作区选择框始终显示，即使只有一个候选；单仓库时也提供一致的界面。
+  const repoPicker = (
+    <label className="git-repo-picker">
+      <Icon name="folder" size={12} />
+      <select
+        className="git-repo-select"
+        aria-label={t("选择仓库")}
+        title={repos.find((repo) => repo.path === selectedRepo)?.path ?? ""}
+        value={selectedRepo ?? ""}
+        disabled={busy || committing}
+        onChange={(event) => {
+          if (busy || committing) return;
+          onSelectRepo(event.target.value);
+        }}
+      >
+        {repos.map((repo) => (
+          <option key={repo.path} value={repo.path}>
+            {repoLabels.get(repo.path) ?? repo.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   if (!snapshot || !root) {
     return (
