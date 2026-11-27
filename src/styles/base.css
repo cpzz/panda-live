@@ -197,9 +197,10 @@ button {
   color: inherit;
 }
 
+/* 全局关闭键盘（Tab）焦点的矩形 outline 框：应用内各控件聚焦时不再显示绿色/蓝色 outline。
+   输入框/下拉框等仍保留 accent 边框作为聚焦态提示（见各自 :focus / :focus-visible 规则）。 */
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
 }
 
 /* 动效：控件 hover 120ms；弹层出现 140ms；reduced-motion 下全部禁用。 */
@@ -2315,8 +2316,7 @@ button {
 
 .block-toolbar-button:focus-visible,
 .block-toolbar-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
 /* 单值输入弹层：链接与图片地址。 */
@@ -4383,6 +4383,12 @@ body.resizing * {
   border-bottom-color: var(--accent);
 }
 
+/* Tab 聚焦页签/翻页按钮时不显示焦点矩形框（与公式栏两个图标按钮一致）。当前页签已有 accent 下划线可辨识。 */
+.office-sheet-tab:focus-visible,
+.office-sheet-tabnav:focus-visible {
+  outline: none;
+}
+
 /* 容器占满滚动区可见宽（min-width:100%）。不能用 max-content：
    max-content/auto 会让表格走「内在尺寸」的自动布局，内容或容器就会撑开列宽，
    导致列宽无法小于内容、窄列不裁剪。表格自身用确定 width（=各列宽之和，见 xlsx-html.ts）
@@ -5295,7 +5301,7 @@ body.resizing * {
 .git-branch-button:focus-visible {
   border-color: var(--accent);
   outline: none;
-  box-shadow: var(--focus-halo), var(--field-inset);
+  box-shadow: var(--field-inset);
 }
 
 /* 菜单展开时保持描边加深，和下落的列表连成一体。 */
@@ -6015,8 +6021,7 @@ body.resizing * {
 
 .git-group-toggle:focus-visible {
   border-radius: 2px;
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
 .git-group-toggle svg {
@@ -6068,8 +6073,7 @@ body.resizing * {
 
 /* 键盘聚焦时给出与悬停一致的可见反馈。 */
 .git-change-row:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
 /* 删除项没有可打开的当前内容，不显示可点击指针。 */
@@ -6622,7 +6626,7 @@ body.resizing * {
 .git-sync-select:focus {
   border-color: var(--accent);
   outline: none;
-  box-shadow: var(--focus-halo), var(--field-inset);
+  box-shadow: var(--field-inset);
 }
 
 /* 5. 浮层与对话框：分层阴影 + 顶部内高光，使其从工作台上“浮起”。 */
