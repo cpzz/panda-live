@@ -1579,8 +1579,7 @@ export function App() {
   // 图片同理：二进制只读，由专用图片面板展示。
   const activeIsImage = active?.format === "image";
   // Office 同理：二进制只读，由专用 Office 面板渲染 HTML 预览。
-  const activeIsOffice =
-    active?.format === "docx" || active?.format === "xlsx" || active?.format === "pptx";
+  const activeIsOffice = active?.format === "docx" || active?.format === "xlsx";
   const activeIsBinary = active ? isBinaryFormat(active.format) : false;
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -3389,7 +3388,7 @@ export function App() {
                 <OfficeDocumentPreview
                   path={active.path}
                   mtimeMs={active.mtimeMs}
-                  format={active.format as "docx" | "xlsx" | "pptx"}
+                  format={active.format as "docx" | "xlsx"}
                   onOutline={setOfficeOutline}
                 />
               )}
@@ -3512,9 +3511,7 @@ export function App() {
                   ? `Word · ${t("只读")}`
                   : active.format === "xlsx"
                     ? `Excel · ${t("只读")}`
-                    : active.format === "pptx"
-                      ? `PowerPoint · ${t("只读")}`
-                      : [
+                    : [
                           t(ENCODING_LABELS[active.encoding] ?? active.encoding),
                           active.eol.toUpperCase(),
                           active.bom ? "BOM" : "",

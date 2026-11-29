@@ -34,7 +34,6 @@
     "@codemirror/lang-yaml": "^6.1.3",
     "@codemirror/legacy-modes": "^6.5.5",
     "@codemirror/search": "^6.7.2",
-    "@jvmr/pptx-to-html": "^1.1.2",
     "@lezer/highlight": "^1.2.5",
     "@plantuml/core": "^1.2026.9",
     "chokidar": "^6.0.0",

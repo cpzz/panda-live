@@ -118,7 +118,6 @@ function formatTime(ms: number): string {
 const OFFICE_LABEL: Record<string, string> = {
   docx: "Word",
   xlsx: "Excel",
-  pptx: "PowerPoint",
 };
 
 /** 视图模式是否适用于指定格式；不适用时切换标签要回落到源码模式。 */

@@ -1,6 +1,6 @@
-/** Microsoft Office 只读预览：docx（docx-preview 渲染 DOM）、xlsx（SheetJS 解析 → HTML 表格）、
- * pptx（pptx-to-html → 幻灯片 HTML）。与 PDF/图片同属二进制只读族：readBase64 读盘，
- * 路径或修改时间变化（含外部更新）时自动重新加载。渲染库动态 import，保持初始包体。 */
+/** Microsoft Office 只读预览：docx（docx-preview 渲染 DOM）、xlsx（SheetJS 解析 → HTML 表格）。
+ * 与 PDF/图片同属二进制只读族：readBase64 读盘，路径或修改时间变化（含外部更新）时自动重新加载。
+ * 渲染库动态 import，保持初始包体。 */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n";
 import { sanitizeHtml } from "../render/html";
@@ -22,16 +22,15 @@ import type { OutlineItem } from "../formats/outline";
 import { base64ToBytes, sniffOfficeContainer } from "../render/office/sniff";
 import { workbookToSheetInfos, XLSX_PREVIEW_MAX_COLS, XLSX_PREVIEW_MAX_ROWS } from "../render/office/xlsx-html";
 import type { OfficeSheetInfo } from "../render/office/xlsx-html";
-import { pptxToSlideHtml } from "../render/office/pptx-html";
 import type { WorkBook } from "xlsx";
 
-type OfficeFormat = "docx" | "xlsx" | "pptx";
+type OfficeFormat = "docx" | "xlsx";
 
 /** 幻灯片/Word 缩放范围，与 PDF 预览一致。 */
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 0.1;
-/** 页宽显示的基准宽度：与 CSS `.office-pptx-slide` / PDF `.pdf-page` 的 max-width 一致。 */
+/** 基准页宽上限（100% 时的页面宽度）：与 PDF `.pdf-page` 一致，实际取 min(视口可用宽, 820)。 */
 const PAGE_BASE_WIDTH = 820;
 
 function clampZoom(value: number): number {
@@ -41,7 +40,6 @@ function clampZoom(value: number): number {
 const OFFICE_LABEL: Record<OfficeFormat, string> = {
   docx: "Word",
   xlsx: "Excel",
-  pptx: "PowerPoint",
 };
 
 type OfficePhase =
@@ -49,14 +47,12 @@ type OfficePhase =
   | { kind: "legacy"; extension: string }
   | { kind: "invalid"; message: string }
   | { kind: "docx"; bytes: Uint8Array }
-  | { kind: "xlsx"; sheets: OfficeSheetInfo[] }
-  | { kind: "pptx"; slides: string[] };
+  | { kind: "xlsx"; sheets: OfficeSheetInfo[] };
 
 /** 各格式对应的「另存为新格式」提示目标扩展名。 */
 const OFFICE_SAVE_HINT: Record<OfficeFormat, string> = {
   docx: ".docx",
   xlsx: ".xlsx",
-  pptx: ".pptx",
 };
 
 function OfficeLoading({ format }: { format: OfficeFormat }) {
@@ -828,84 +824,6 @@ function XlsxBody({ sheets }: { sheets: OfficeSheetInfo[] }) {
   );
 }
 
-/** pptx 分支：幻灯片竖排 + 页码标签，缩放工具栏与 PDF/图表/图片预览一致。 */
-function PptxBody({ slides, zoomKey }: { slides: string[]; zoomKey?: unknown }) {
-  // 缩放比例会话级记忆：切走切回恢复原比例（键=文档路径）。
-  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
-    zoomKey ?? slides,
-    1,
-  );
-  const pagesRef = useRef<HTMLDivElement>(null);
-
-  /** 默认显示与页宽显示共用同一视口测量和基准页宽。 */
-  const applyZoomMode = useCallback(
-    (mode: typeof zoomToContain | typeof zoomToFitWidth): void => {
-      const percent = mode(
-        pagesRef.current?.parentElement ?? null,
-        PAGE_BASE_WIDTH,
-        Math.round(ZOOM_MIN * 100),
-        Math.round(ZOOM_MAX * 100),
-      );
-      if (percent !== null) setZoom(clampZoom(percent / 100));
-    },
-    [],
-  );
-  /** 默认显示：基准页宽容纳在视口内（超过才缩小，不放大）。 */
-  const applyDefault = useCallback((): void => {
-    applyZoomMode(zoomToContain);
-    markDefault();
-  }, [applyZoomMode, markDefault]);
-  /** 页宽显示：基准页宽铺满视口。 */
-  const applyFitWidth = useCallback((): void => {
-    applyZoomMode(zoomToFitWidth);
-    markFitWidth();
-  }, [applyZoomMode, markFitWidth]);
-  const changeZoom = useCallback(
-    (value: number): void => {
-      setZoom(clampZoom(value / 100));
-      markManual();
-    },
-    [markManual],
-  );
-  useDiagramZoomShortcuts(Math.round(zoom * 100), changeZoom, {
-    min: Math.round(ZOOM_MIN * 100),
-    max: Math.round(ZOOM_MAX * 100),
-    step: Math.round(ZOOM_STEP * 100),
-    onReset: applyDefault,
-  });
-
-  const htmls = useMemo(() => slides.map((slide) => sanitizeHtml(slide)), [slides]);
-  if (slides.length === 0) return <p className="placeholder">{t("（无幻灯片）")}</p>;
-  return (
-    <>
-      <StatusZoomToolbar>
-        <DiagramZoomToolbar
-          className="office-toolbar"
-          label={t("幻灯片缩放")}
-          leading={<span className="office-toolbar-title">{t("幻灯片 {0} 页", slides.length)}</span>}
-          mode={mode}
-          zoom={Math.round(zoom * 100)}
-          min={Math.round(ZOOM_MIN * 100)}
-          max={Math.round(ZOOM_MAX * 100)}
-          step={Math.round(ZOOM_STEP * 100)}
-          onZoomChange={changeZoom}
-          onFit={applyDefault}
-          onFitWidth={applyFitWidth}
-        />
-      </StatusZoomToolbar>
-      {/* CSS zoom 同步缩放版面（Chromium 布局级缩放，与 HTML 预览 iframe 的 zoom 同机制）。 */}
-      <div className="office-pptx-pages" ref={pagesRef} style={{ zoom }}>
-        {htmls.map((html, index) => (
-          <div key={index} className="office-pptx-slide">
-            <span className="office-pptx-label">{index + 1}</span>
-            <div className="office-pptx-body" dangerouslySetInnerHTML={{ __html: html }} />
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
 /**
  * 打开的 Office 文档：readBase64 读取磁盘字节后按格式分流渲染。
  * 旧版二进制（.doc/.ppt，OLE2 容器）不支持解析，给出另存为新格式的提示。
@@ -962,9 +880,6 @@ export function OfficeDocumentPreview({
           setPhase({ kind: "xlsx", sheets: workbookToSheetInfos(workbook) });
           return;
         }
-        const slides = await pptxToSlideHtml(bytes.buffer);
-        if (cancelled) return;
-        setPhase({ kind: "pptx", slides });
       } catch (reason) {
         if (!cancelled) {
           setPhase({ kind: "invalid", message: reason instanceof Error ? reason.message : String(reason) });
@@ -995,16 +910,10 @@ export function OfficeDocumentPreview({
       </div>
     );
   }
-  if (phase.kind === "xlsx") {
-    return (
-      <div className="office-viewer office-viewer-xlsx">
-        <XlsxBody sheets={phase.sheets} />
-      </div>
-    );
-  }
+  // xlsx 分支
   return (
-    <div className="office-viewer">
-      <PptxBody slides={phase.slides} zoomKey={path} />
+    <div className="office-viewer office-viewer-xlsx">
+      <XlsxBody sheets={phase.sheets} />
     </div>
   );
 }

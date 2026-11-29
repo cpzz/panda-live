@@ -8,7 +8,6 @@ export type BuiltinDocumentFormat =
   | "image"
   | "docx"
   | "xlsx"
-  | "pptx"
   | "svg"
   | "text"
   | "cpp"
@@ -80,11 +79,6 @@ const EXTENSION_MAP: Record<string, BuiltinDocumentFormat> = {
   xlsm: "xlsx",
   xlsb: "xlsx",
   xls: "xlsx", // 旧版 BIFF：SheetJS 同样可读
-  pptx: "pptx",
-  pptm: "pptx",
-  potx: "pptx",
-  potm: "pptx",
-  ppt: "pptx", // 旧版二进制（OLE2）：渲染层检出非 zip 后提示另存为 .pptx
   // SVG：文本格式，源码可编辑，预览经消毒后渲染
   svg: "svg",
   // 主流代码格式
@@ -187,7 +181,6 @@ export const BINARY_FORMATS: ReadonlySet<string> = new Set([
   "image",
   "docx",
   "xlsx",
-  "pptx",
 ]);
 
 /** 格式是否二进制只读（PDF/图片/Office）。 */

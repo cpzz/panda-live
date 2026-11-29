@@ -1,5 +1,5 @@
 /** Office 文件物理容器判定：分流 OOXML（zip）与旧版二进制（OLE2 复合文档）。
- * docx/pptx 族（含 m/t 变体）均为 zip；.doc/.ppt 为 OLE2。
+ * docx 族（含 m/t 变体）为 zip；.doc 为 OLE2。
  * Excel 族交给 SheetJS 自行识别（OLE2/BIFF/zip 均可读），无需容器判定。 */
 export type OfficeContainer = "zip" | "ole2" | "unknown";
 

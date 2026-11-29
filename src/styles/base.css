@@ -4166,7 +4166,7 @@ body.resizing * {
   box-shadow: none;
 }
 
-/* Office 文档（Word/Excel/PowerPoint）只读预览 */
+/* Office 文档（Word/Excel）只读预览 */
 .office-pane {
   background: var(--surface);
 }
@@ -4619,42 +4619,6 @@ body.resizing * {
   top: -12px;
   z-index: 3;
   margin: -12px -12px 0;
-}
-
-.office-toolbar-title {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-/* PowerPoint：幻灯片竖排，白底 16:9 页面；容器级 CSS zoom 缩放。 */
-.office-pptx-pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.office-pptx-slide {
-  /* 固定基准宽度：100% = 820px，缩放由容器 CSS zoom 承担，
-     避免窄视口下 width:100% 自动收缩导致「默认显示」与「页宽显示」基准不一致。 */
-  position: relative;
-  width: 820px;
-}
-
-.office-pptx-body {
-  width: 100%;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.office-pptx-label {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  color: var(--muted);
-  font-size: 10.5px;
 }
 
 .tex-diagnostics {

@@ -9,8 +9,6 @@ const CWD = path.resolve(".");
 
 const OOXML = {
   w: "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
-  p: "http://schemas.openxmlformats.org/presentationml/2006/main",
-  a: "http://schemas.openxmlformats.org/drawingml/2006/main",
   r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
   rel: "http://schemas.openxmlformats.org/package/2006/relationships",
 } as const;
@@ -69,64 +67,6 @@ function makeXlsx(): Buffer {
   const sheet = XLSX.utils.aoa_to_sheet([["名称", "数量"], ["大熊猫", 42]]);
   XLSX.utils.book_append_sheet(workbook, sheet, "名单");
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
-}
-
-/** 最小 pptx：单页幻灯片，文本形状。 */
-async function makePptx(): Promise<Buffer> {
-  const zip = new JSZip();
-  zip.file(
-    "[Content_Types].xml",
-    [
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-      '<Default Extension="xml" ContentType="application/xml"/>',
-      '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>',
-      '<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>',
-      "</Types>",
-    ].join(""),
-  );
-  zip.file(
-    "_rels/.rels",
-    [
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-      `<Relationships xmlns="${OOXML.rel}">`,
-      `<Relationship Id="rId1" Type="${OOXML.r}/officeDocument" Target="ppt/presentation.xml"/>`,
-      "</Relationships>",
-    ].join(""),
-  );
-  zip.file(
-    "ppt/presentation.xml",
-    [
-      `<p:presentation xmlns:p="${OOXML.p}" xmlns:r="${OOXML.r}">`,
-      `<p:sldSz cx="12192000" cy="6858000"/>`,
-      `<p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>`,
-      "</p:presentation>",
-    ].join(""),
-  );
-  zip.file(
-    "ppt/_rels/presentation.xml.rels",
-    [
-      `<Relationships xmlns="${OOXML.rel}">`,
-      `<Relationship Id="rId2" Type="${OOXML.r}/slide" Target="slides/slide1.xml"/>`,
-      "</Relationships>",
-    ].join(""),
-  );
-  zip.file(
-    "ppt/slides/slide1.xml",
-    [
-      `<p:sld xmlns:p="${OOXML.p}" xmlns:a="${OOXML.a}" xmlns:r="${OOXML.r}">`,
-      "<p:cSld><p:spTree>",
-      `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/></p:nvGrpSpPr><p:grpSpPr/>`,
-      `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>`,
-      `<p:spPr><a:xfrm><a:off x="914400" y="274638"/><a:ext cx="8229600" cy="1143000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>`,
-      `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="zh-CN" sz="2400" dirty="0"/><a:t>幻灯片标题</a:t></a:r></a:p></p:txBody>`,
-      "</p:sp>",
-      "</p:spTree></p:cSld>",
-      "</p:sld>",
-    ].join(""),
-  );
-  return Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
 }
 
 async function launchApp(userDataDir: string): Promise<ElectronApplication> {
@@ -252,70 +192,6 @@ test("M45：Excel 只读预览（工作表标签与表格）", async () => {
     await expect(table).toBeVisible({ timeout: 30_000 });
     await expect(table).toContainText("大熊猫");
     await expect(table).toContainText("42");
-  } finally {
-    await app.close();
-    await fs.rm(tempDir, { recursive: true, force: true });
-    await fs.rm(userDataDir, { recursive: true, force: true });
-  }
-});
-
-/** M45：PowerPoint 幻灯片竖排，缩放工具栏与快捷键同 PDF/图表/图片。 */
-test("M45：PowerPoint 只读预览与缩放", async () => {
-  test.setTimeout(120_000);
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m45-pptx-"));
-  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m45-pptx-ud-"));
-  const filePath = path.join(tempDir, "deck.pptx");
-  await fs.writeFile(filePath, await makePptx());
-
-  const app = await launchApp(userDataDir);
-  try {
-    const page = await app.firstWindow();
-    await openFile(app, page, filePath);
-    await expect(page.locator(".tab-item.active .tab-name")).toHaveText("deck.pptx");
-
-    await expect(page.locator(".mode-bar")).toHaveCount(0);
-    await expect(page.locator(".statusbar")).toContainText("PowerPoint");
-    await expect(page.locator(".statusbar")).toContainText("只读");
-
-    // 单页幻灯片渲染文本与页码标签。
-    const slide = page.locator(".office-pptx-slide");
-    await expect(slide).toHaveCount(1, { timeout: 30_000 });
-    await expect(slide.locator(".office-pptx-body")).toContainText("幻灯片标题");
-    await expect(slide.locator(".office-pptx-label")).toHaveText("1");
-
-    // 缩放工具栏：初始 100%，点「放大」到 110%，复位回 100%。
-    const toolbar = page.locator(".office-toolbar");
-    await expect(toolbar).toBeVisible();
-    const zoomInput = toolbar.locator(".diagram-zoom-input");
-    const defaultView = toolbar.getByRole("button", { name: "默认显示" });
-    const fitWidth = toolbar.getByRole("button", { name: "页宽显示" });
-    await expect(zoomInput).toHaveValue("100");
-    await expect(defaultView).toBeDisabled();
-    await expect(fitWidth).toBeEnabled();
-    const pagesZoom = (): Promise<string> =>
-      page.locator(".office-pptx-pages").evaluate((el) => (el as HTMLElement).style.zoom);
-    await toolbar.getByRole("button", { name: "放大" }).click();
-    await expect(zoomInput).toHaveValue("110");
-    await expect.poll(pagesZoom).toBe("1.1");
-    await expect(defaultView).toBeEnabled();
-    await expect(fitWidth).toBeEnabled();
-    await defaultView.click();
-    await expect(zoomInput).toHaveValue("100");
-    await expect.poll(pagesZoom).toBe("1");
-    await expect(defaultView).toBeDisabled();
-    await expect(fitWidth).toBeEnabled();
-    await fitWidth.click();
-    await expect(fitWidth).toBeDisabled();
-    await expect(defaultView).toBeEnabled();
-    await defaultView.click();
-    await expect(zoomInput).toHaveValue("100");
-
-    // 父窗口快捷键：Ctrl+= 放大、Ctrl+0 复位。
-    await page.locator(".office-pptx-slide").click();
-    await page.keyboard.press("Control+=");
-    await expect.poll(pagesZoom).toBe("1.1");
-    await page.keyboard.press("Control+0");
-    await expect.poll(pagesZoom).toBe("1");
   } finally {
     await app.close();
     await fs.rm(tempDir, { recursive: true, force: true });

@@ -103,11 +103,6 @@ const OFFICE_EXTENSIONS = [
   "xlsm",
   "xlsb",
   "xls",
-  "pptx",
-  "pptm",
-  "potx",
-  "potm",
-  "ppt",
 ];
 
 /** 允许转存的图片类型；SVG 不在此列，避免把可执行脚本带入文档目录。 */
