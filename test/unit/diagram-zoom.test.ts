@@ -69,6 +69,12 @@ describe("页宽显示缩放计算", () => {
     expect(zoomToFitWidth(viewport(1000), 800, 30, 1000)).toBe(120);
   });
 
+  it("精确适配保留小数百分比，避免取整后溢出视口", () => {
+    stubPadding(20);
+    expect(zoomToFitWidth(viewport(1000), 820, 30, 300, true)).toBeCloseTo(117.07317, 4);
+    expect(zoomToContain(viewport(1000), 820, 30, 300, true)).toBe(100);
+  });
+
   it("小图允许放大铺满，大图缩小，均夹取到给定范围", () => {
     stubPadding(20);
     expect(zoomToFitWidth(viewport(1000), 200, 30, 1000)).toBe(480);

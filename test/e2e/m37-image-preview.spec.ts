@@ -173,6 +173,17 @@ test("M37：SVG 文档源码与安全预览", async () => {
     await expect
       .poll(() => exampleImage.evaluate((element) => (element as HTMLImageElement).naturalWidth))
       .toBe(640);
+
+    await modes.nth(2).click();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
+    const fitWidth = page.getByRole("button", { name: "页宽显示" });
+    const zoomInput = page.locator(".diagram-zoom-input");
+    await fitWidth.click();
+    await expect(fitWidth).toBeDisabled();
+    const fittedZoom = await zoomInput.inputValue();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(920, 700));
+    await expect.poll(() => zoomInput.inputValue()).not.toBe(fittedZoom);
+    await expect(fitWidth).toBeDisabled();
   } finally {
     await app.close();
     await fs.rm(tempDir, { recursive: true, force: true });

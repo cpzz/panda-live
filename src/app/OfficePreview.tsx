@@ -1,13 +1,22 @@
 /** Microsoft Office 只读预览：docx（docx-preview 渲染 DOM）、xlsx（SheetJS 解析 → HTML 表格）。
  * 与 PDF/图片同属二进制只读族：readBase64 读盘，路径或修改时间变化（含外部更新）时自动重新加载。
  * 渲染库动态 import，保持初始包体。 */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { t } from "../i18n";
 import { sanitizeHtml } from "../render/html";
 import {
   DiagramZoomToolbar,
   measuredBaseWidth,
   useDiagramZoomShortcuts,
+  useFitWidthResize,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
@@ -80,15 +89,18 @@ function DocxBody({
   bytes,
   onOutline,
   zoomKey,
+  viewportRef,
 }: {
   bytes: Uint8Array;
   onOutline?: (items: OutlineItem[]) => void;
   /** 缩放记忆键（文档路径），切走切回恢复原比例。 */
   zoomKey?: unknown;
+  viewportRef: RefObject<HTMLDivElement | null>;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const styleRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [renderVersion, setRenderVersion] = useState(0);
   // 缩放比例会话级记忆：切走切回恢复原比例（键=文档路径）。
   const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
     zoomKey ?? bytes,
@@ -124,12 +136,13 @@ function DocxBody({
     applyZoomMode(zoomToContain);
     markDefault();
   }, [applyZoomMode, markDefault]);
-  /** 页宽显示：页面宽度铺满视口（一次性动作）。 */
+  /** Fit to width follows viewport size changes. */
   const applyFitWidth = useCallback((): void => {
     fitWidthPendingRef.current = true;
     applyZoomMode(zoomToFitWidth);
     markFitWidth();
   }, [applyZoomMode, markFitWidth]);
+  useFitWidthResize(viewportRef, mode, applyFitWidth, renderVersion);
   /** 手动缩放/快捷键取消页宽校正，避免覆盖用户选择的比例。 */
   const changeZoom = useCallback(
     (value: number): void => {
@@ -171,6 +184,7 @@ function DocxBody({
           renderEndnotes: true,
         });
         if (cancelled || !bodyRef.current) return;
+        setRenderVersion((value) => value + 1);
         const items = buildDocxOutlineFromDom(
           bodyRef.current,
           await stylesPromise,
@@ -841,6 +855,7 @@ export function OfficeDocumentPreview({
   onOutline?: (items: OutlineItem[]) => void;
 }) {
   const [phase, setPhase] = useState<OfficePhase>({ kind: "loading" });
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -905,8 +920,13 @@ export function OfficeDocumentPreview({
   }
   if (phase.kind === "docx") {
     return (
-      <div className="office-viewer office-viewer-docx">
-        <DocxBody bytes={phase.bytes} onOutline={onOutline} zoomKey={path} />
+      <div className="office-viewer office-viewer-docx" ref={viewportRef}>
+        <DocxBody
+          bytes={phase.bytes}
+          onOutline={onOutline}
+          zoomKey={path}
+          viewportRef={viewportRef}
+        />
       </div>
     );
   }

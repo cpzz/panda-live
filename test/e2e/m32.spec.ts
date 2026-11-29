@@ -87,12 +87,29 @@ test("M32：打开 PDF 文档显示只读预览", async () => {
     await expect(defaultView).toBeDisabled();
     await expect(fitWidth).toBeEnabled();
     // 页宽显示：页面恰好铺满视口，不应产生横向滚动条。
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1400, 800));
+    await expect.poll(() => viewer.evaluate((el) => el.clientWidth)).toBeGreaterThan(900);
     await fitWidth.click();
     await expect(fitWidth).toBeDisabled();
     await expect(defaultView).toBeEnabled();
     await expect
       .poll(() =>
-        page.locator(".pdf-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        page.locator(".pdf-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      )
+      .toBe(true);
+    const fittedZoom = await zoomInput.inputValue();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1000, 700));
+    await expect.poll(() => zoomInput.inputValue()).not.toBe(fittedZoom);
+    await expect(fitWidth).toBeDisabled();
+    await expect
+      .poll(() =>
+        page.locator(".pdf-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      )
+      .toBe(true);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1160, 700));
+    await expect
+      .poll(() =>
+        page.locator(".pdf-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth),
       )
       .toBe(true);
     const pageJumpBox = await page.locator(".pdf-page-jump").boundingBox();

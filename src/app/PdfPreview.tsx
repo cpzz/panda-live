@@ -5,6 +5,7 @@ import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import {
   DiagramZoomToolbar,
   useDiagramZoomShortcuts,
+  useFitWidthResize,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
@@ -29,6 +30,10 @@ const PAGE_MAX_WIDTH = 820;
 
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 10) / 10));
+}
+
+function clampFitZoom(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
 }
 
 /**
@@ -316,8 +321,9 @@ export function PdfPreview({
       baseWidth,
       Math.round(ZOOM_MIN * 100),
       Math.round(ZOOM_MAX * 100),
+      true,
     );
-    if (percent !== null) setZoom(clampZoom(percent / 100));
+    if (percent !== null) setZoom(clampFitZoom(percent / 100));
     markDefault();
   };
 
@@ -333,17 +339,19 @@ export function PdfPreview({
     },
   );
 
-  /** 页宽显示：按 PDF 视口可用宽度与基准页宽计算缩放（一次性动作）。 */
+  /** Fit to width follows viewport size changes. */
   const applyFitWidth = (): void => {
     const percent = zoomToFitWidth(
       scrollRef.current,
       baseWidth,
       Math.round(ZOOM_MIN * 100),
       Math.round(ZOOM_MAX * 100),
+      true,
     );
-    if (percent !== null) setZoom(clampZoom(percent / 100));
+    if (percent !== null) setZoom(clampFitZoom(percent / 100));
     markFitWidth();
   };
+  useFitWidthResize(scrollRef, mode, applyFitWidth, baseWidth);
 
   /** 跳转到指定页（表单提交；越界夹取）。 */
   const goToPage = (raw: string): void => {

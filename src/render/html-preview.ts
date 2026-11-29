@@ -56,20 +56,35 @@ export function htmlPreviewInjectScript(): string {
   function send(action) {
     try { window.parent.postMessage({ type: GESTURE, action: action }, "*"); } catch (e) {}
   }
-  function apply(zoom) {
-    var value = Math.min(MAX, Math.max(MIN, Number(zoom) || 100));
+  var fitWidth = false;
+  var fitAvail = -1;
+  var fitFrame = 0;
+  function setZoom(value) {
     document.documentElement.style.zoom = String(value / 100);
+  }
+  function apply(zoom) {
+    fitWidth = false;
+    fitAvail = -1;
+    setZoom(Math.min(MAX, Math.max(MIN, Number(zoom) || 100)));
   }
   // 页宽显示：按自然尺寸量内容全宽，再铺满可用宽度。同一 tick 内完成重置测量与应用，
   // 浏览器未及重排即恢复，不产生闪烁；随后回报缩放值给父窗口同步工具栏/记忆。
   function doFitWidth() {
+    fitWidth = true;
+    var avail = document.documentElement.clientWidth;
+    if (avail === fitAvail) return;
+    fitAvail = avail;
     document.documentElement.style.zoom = "";
     var contentW = Math.max(document.body ? document.body.scrollWidth : 0, document.documentElement.scrollWidth);
-    var avail = document.documentElement.clientWidth;
     var fit = 100;
     if (contentW > 0 && avail > 0) fit = Math.min(MAX, Math.max(MIN, Math.round((avail / contentW) * 100)));
-    apply(fit);
+    setZoom(fit);
     try { window.parent.postMessage({ type: FIT_RES, zoom: fit }, "*"); } catch (e) {}
+  }
+  function scheduleFitWidth() {
+    if (!fitWidth) return;
+    cancelAnimationFrame(fitFrame);
+    fitFrame = requestAnimationFrame(doFitWidth);
   }
 
   window.addEventListener("message", function (event) {
@@ -79,6 +94,10 @@ export function htmlPreviewInjectScript(): string {
     if (data.type === APPLY) apply(data.zoom);
     else if (data.type === FIT_REQ) doFitWidth();
   });
+  window.addEventListener("resize", scheduleFitWidth);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(scheduleFitWidth).observe(document.documentElement);
+  }
 
   // iframe 是独立 browsing context，内部点击不会冒泡到父文档。用捕获阶段
   // 监听并通知父窗口，父窗口据此关闭工作区菜单等"点击外部关闭"浮层。

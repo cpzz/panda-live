@@ -54,6 +54,7 @@ async function makeDocx(): Promise<Buffer> {
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一章 总则</w:t></w:r></w:p>',
       "<w:p><w:r><w:t>Hello Panda Word</w:t></w:r></w:p>",
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第二章 附则</w:t></w:r></w:p>',
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>',
       "</w:body>",
       "</w:document>",
     ].join(""),
@@ -110,17 +111,8 @@ test("M45：Word 只读预览（连续流式、缩放与大纲）", async () => 
     await expect(body.locator(".office-docx-page")).toHaveCount(0);
 
     // 缩放工具栏：主控件靠左、复位与页宽显示靠右；初始 100%。
-    const toolbar = page.locator(".office-toolbar");
+    const toolbar = page.locator(".statusbar-zoom-slot .office-toolbar");
     await expect(toolbar).toBeVisible();
-    // 工具栏通栏到面板两端：左右缘与 .office-viewer 对齐（负 margin 抵消 12px 内边距，无侧边留白）。
-    const viewerBox = await page.locator(".office-viewer").boundingBox();
-    const toolbarBox = await toolbar.boundingBox();
-    expect(viewerBox).not.toBeNull();
-    expect(toolbarBox).not.toBeNull();
-    expect(Math.abs(toolbarBox!.x - viewerBox!.x)).toBeLessThan(1);
-    expect(
-      Math.abs(toolbarBox!.x + toolbarBox!.width - (viewerBox!.x + viewerBox!.width)),
-    ).toBeLessThan(1);
     await expect(toolbar.locator(".diagram-zoom-primary .diagram-zoom-input")).toBeVisible();
     const defaultView = toolbar.getByRole("button", { name: "默认显示" });
     const fitWidth = toolbar.getByRole("button", { name: "页宽显示" });
@@ -143,6 +135,7 @@ test("M45：Word 只读预览（连续流式、缩放与大纲）", async () => 
     await expect(defaultView).toBeDisabled();
     await expect(fitWidth).toBeEnabled();
     // 页宽显示：文档宽度恰好铺满视口，不应产生横向滚动条。
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
     await fitWidth.click();
     await expect
       .poll(() =>
@@ -151,6 +144,15 @@ test("M45：Word 只读预览（连续流式、缩放与大纲）", async () => 
       .toBe(true);
     await expect(fitWidth).toBeDisabled();
     await expect(defaultView).toBeEnabled();
+    const fittedZoom = await zoomInput.inputValue();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(920, 700));
+    await expect.poll(() => zoomInput.inputValue()).not.toBe(fittedZoom);
+    await expect(fitWidth).toBeDisabled();
+    await expect
+      .poll(() =>
+        page.locator(".office-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      )
+      .toBe(true);
 
     // 大纲：标题段落按渲染顺序打标，侧栏大纲列出标题并可点击定位。
     await expect(page.locator(".office-docx [data-docx-heading='0']")).toContainText("第一章 总则");

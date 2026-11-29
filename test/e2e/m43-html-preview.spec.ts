@@ -15,7 +15,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     filePath,
     [
       "<!doctype html><html><head><meta charset='utf-8'><title>Demo</title></head>",
-      "<body><h1 id='title'>Hello Panda</h1>",
+      "<body><h1 id='title'>Hello Panda</h1><div style='width:800px'>Wide content</div>",
       "<script>",
       "document.getElementById('title').textContent = 'Rendered by JS';",
       "if (typeof window.panda === 'undefined') document.body.setAttribute('data-isolated', 'yes');",
@@ -65,7 +65,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
       inner.locator("html").evaluate((el) => (el as HTMLElement).style.zoom);
 
     // —— 缩放工具栏：与图表/图片预览共用，改动 iframe 内 zoom ——
-    const toolbar = page.locator(".html-preview-pane .diagram-viewer-toolbar");
+    const toolbar = page.locator(".statusbar-zoom-slot .diagram-viewer-toolbar");
     await expect(toolbar).toBeVisible();
     const zoomInput = toolbar.locator(".diagram-zoom-input");
     const defaultView = toolbar.getByRole("button", { name: "默认显示" });
@@ -83,6 +83,16 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     await expect.poll(htmlZoom).toBe("1");
     await expect(defaultView).toBeDisabled();
     await expect(fitWidth).toBeEnabled();
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
+    await fitWidth.click();
+    await expect(fitWidth).toBeDisabled();
+    const fittedZoom = await zoomInput.inputValue();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(920, 700));
+    await expect.poll(() => zoomInput.inputValue()).not.toBe(fittedZoom);
+    await expect(fitWidth).toBeDisabled();
+    await defaultView.click();
+    await expect(zoomInput).toHaveValue("100");
 
     // —— 缩放：父侧快捷键（焦点在父文档）——
     await modes.nth(2).click(); // 焦点落在父窗口的预览按钮上

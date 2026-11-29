@@ -66,6 +66,7 @@ import {
   DIAGRAM_ZOOM_MIN,
   diagramViewerWidth,
   useDiagramZoomShortcuts,
+  useFitWidthResize,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
@@ -460,7 +461,7 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState(currentDiagramTheme);
   // 独立图表预览的缩放：会话级，不落盘；100% = 自然尺寸。
-  // 适配宽度为一次性动作；首图渲染后按全局设置自动适配一次，之后缩放自由。
+  // Automatic fitting runs once; fit-to-width follows viewport resizes.
   const bodyRef = useRef<HTMLDivElement>(null);
   // 缩放比例会话级记忆：切走切回恢复原比例；自动适配用 claimAutoFit 保证一次会话只适配一次。
   const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
@@ -532,6 +533,7 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
     if (percent !== null) setZoom(percent);
     markFitWidth();
   }, [natural, markFitWidth]);
+  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
 
   // 每个文档首图渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
   useEffect(() => {
@@ -633,6 +635,7 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
     if (percent !== null) setZoom(percent);
     markFitWidth();
   }, [natural, markFitWidth]);
+  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
 
   // 每个文档首次渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖。
   useEffect(() => {
@@ -694,7 +697,9 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   );
   const frameRef = useRef<HTMLIFrameElement>(null);
   const zoomRef = useRef(zoom);
+  const modeRef = useRef(mode);
   zoomRef.current = zoom;
+  modeRef.current = mode;
 
   const changeZoom = useCallback(
     (value: number): void => {
@@ -737,10 +742,10 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   }, [document.content, enabled]);
 
   // 父 → 子：缩放值变化时下发；iframe 每次加载后也会发 READY，再由这里回推当前值。
-  const applyZoom = useCallback((value: number): void => {
+  const applyZoom = useCallback((value: number, fitWidth = false): void => {
     try {
       frameRef.current?.contentWindow?.postMessage(
-        { type: MSG_ZOOM_APPLY, zoom: value },
+        fitWidth ? { type: MSG_FIT_WIDTH_REQUEST } : { type: MSG_ZOOM_APPLY, zoom: value },
         "*",
       );
     } catch {
@@ -749,8 +754,8 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   }, []);
 
   useEffect(() => {
-    applyZoom(zoom);
-  }, [zoom, srcDoc, applyZoom]);
+    applyZoom(zoom, mode === "fit-width");
+  }, [zoom, srcDoc, mode, applyZoom]);
 
   // 子 → 父：接收 iframe 内注入脚本转发的缩放手势与就绪通知。严格校验来源与消息类型。
   useEffect(() => {
@@ -759,7 +764,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
       const data = event.data as { type?: string; action?: string; zoom?: number } | null;
       if (!data || typeof data !== "object") return;
       if (data.type === MSG_ZOOM_READY) {
-        applyZoom(zoomRef.current);
+        applyZoom(zoomRef.current, modeRef.current === "fit-width");
       } else if (data.type === MSG_ZOOM_GESTURE) {
         if (data.action === "reset") applyDefault();
         else if (data.action === "in") stepZoomBy(HTML_ZOOM_STEP);
@@ -909,6 +914,7 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
     if (percent !== null) setZoom(percent);
     markFitWidth();
   }, [natural, markFitWidth]);
+  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
 
   // 每个文档加载后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
   useEffect(() => {

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { svgNaturalWidth } from "../render/diagram/sanitize";
 import { settingsStore } from "../services/settings-store";
 import { t } from "../i18n";
@@ -21,6 +29,33 @@ export function clampDiagramZoom(value: number): number {
  * - manual：用户手动设置过缩放比例（输入、滑块、±、快捷键、滚轮）
  */
 export type PreviewZoomMode = "default" | "fit-width" | "manual";
+
+export function useFitWidthResize(
+  viewportRef: RefObject<HTMLElement | null>,
+  mode: PreviewZoomMode,
+  applyFitWidth: () => void,
+  contentKey?: unknown,
+): void {
+  const applyRef = useRef(applyFitWidth);
+  applyRef.current = applyFitWidth;
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (mode !== "fit-width" || !viewport) return;
+    let frame = 0;
+    const schedule = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => applyRef.current());
+    };
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(viewport);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [viewportRef, mode, contentKey]);
+}
 
 /** 预览缩放模式：新页面从「默认显示」开始，文档标识变化时自动重置。 */
 export function usePreviewZoomMode(resetKey?: unknown): {
@@ -46,6 +81,7 @@ export function zoomToFitWidth(
   baseWidth: number,
   min: number,
   max: number,
+  precise = false,
 ): number | null {
   if (!viewport || !(baseWidth > 0)) return null;
   const style = getComputedStyle(viewport);
@@ -54,7 +90,8 @@ export function zoomToFitWidth(
     Number.parseFloat(style.paddingLeft) -
     Number.parseFloat(style.paddingRight);
   if (!(available > 0)) return null;
-  return Math.min(max, Math.max(min, Math.round((available / baseWidth) * 100)));
+  const percent = (available / baseWidth) * 100;
+  return Math.min(max, Math.max(min, precise ? percent : Math.round(percent)));
 }
 
 /**
@@ -78,8 +115,9 @@ export function zoomToContain(
   baseWidth: number,
   min: number,
   max: number,
+  precise = false,
 ): number | null {
-  const fit = zoomToFitWidth(viewport, baseWidth, min, max);
+  const fit = zoomToFitWidth(viewport, baseWidth, min, max, precise);
   if (fit === null) return null;
   return Math.min(max, Math.max(min, Math.min(100, fit)));
 }
@@ -169,7 +207,7 @@ export interface DiagramZoomControls {
   onZoomChange(zoom: number): void;
   /** 默认显示（一次性动作）：基准宽度不超过视口时 100%，超过时缩小到刚好不溢出（不放大）。 */
   onFit(): void;
-  /** 页宽显示（一次性动作）：按视口可用宽度计算缩放，内容恰好铺满可视区域（可放大）。 */
+  /** Fit to width follows viewport size changes. */
   onFitWidth(): void;
   /** 缩放下限（百分比），默认 30。 */
   min?: number;
@@ -309,7 +347,7 @@ interface DiagramViewerDialogProps {
 
 /**
  * 「放大查看」对话框：应用内模态窗口，可拖拽调整大小、可最大化。
- * 缩放基准 100% = 自然尺寸；适配宽度为一次性动作，初始是否自动适配取全局设置。见 doc/design.md §10.3。
+ * Zoom uses natural size; automatic fitting runs once, while fit-to-width follows viewport resizes.
  */
 export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialogProps) {
   const dialogRef = useFocusTrap(true);
@@ -342,6 +380,7 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
     if (percent !== null) setZoom(percent);
     markFitWidth();
   }, [natural, markFitWidth]);
+  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
 
   // 打开时按「设置 → 外观 → 图表适配宽度」自动适配一次。
   useEffect(() => {

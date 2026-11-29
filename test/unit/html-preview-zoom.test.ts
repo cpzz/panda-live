@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { JSDOM } from "jsdom";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildHtmlPreviewDoc,
   clampHtmlZoom,
@@ -6,6 +7,7 @@ import {
   HTML_ZOOM_MAX,
   HTML_ZOOM_MIN,
   htmlPreviewInjectScript,
+  MSG_FIT_WIDTH_REQUEST,
   MSG_PREVIEW_POINTER,
   MSG_ZOOM_APPLY,
   MSG_ZOOM_GESTURE,
@@ -34,6 +36,66 @@ describe("HTML 预览缩放协议", () => {
     // 捕获阶段监听：即使页面脚本 stopPropagation 也能转发。
     expect(script).toMatch(/addEventListener\("pointerdown"[\s\S]*?\}, true\)/);
     expect(script).toContain("postMessage({ type: POINTER }");
+  });
+
+  it("页宽显示随 iframe 视口变化重算，手动缩放后停止跟随", () => {
+    const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+      runScripts: "outside-only",
+    });
+    const { window } = dom;
+    let available = 400;
+    let resizeCallback: (() => void) | undefined;
+    let animationFrame: FrameRequestCallback | undefined;
+    Object.defineProperty(window.document.documentElement, "clientWidth", {
+      configurable: true,
+      get: () => available,
+    });
+    Object.defineProperty(window.document.documentElement, "scrollWidth", {
+      configurable: true,
+      value: 800,
+    });
+    window.postMessage = vi.fn();
+    window.requestAnimationFrame = (callback) => {
+      animationFrame = callback;
+      return 1;
+    };
+    window.cancelAnimationFrame = (): void => {
+      animationFrame = undefined;
+    };
+    window.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resizeCallback = callback;
+      }
+      observe(): void {}
+    } as unknown as typeof ResizeObserver;
+    window.eval(htmlPreviewInjectScript());
+
+    const send = (type: string, zoom?: number): void => {
+      const event = new window.MessageEvent("message", { data: { type, zoom } });
+      Object.defineProperty(event, "source", { value: window });
+      window.dispatchEvent(event);
+    };
+
+    const runFrame = (): void => {
+      const callback = animationFrame;
+      animationFrame = undefined;
+      callback?.(0);
+    };
+
+    send(MSG_FIT_WIDTH_REQUEST);
+    expect(window.document.documentElement.style.zoom).toBe("0.5");
+    available = 600;
+    resizeCallback?.();
+    runFrame();
+    expect(window.document.documentElement.style.zoom).toBe("0.75");
+
+    send(MSG_ZOOM_APPLY, 110);
+    expect(window.document.documentElement.style.zoom).toBe("1.1");
+    available = 700;
+    resizeCallback?.();
+    runFrame();
+    expect(window.document.documentElement.style.zoom).toBe("1.1");
+    window.close();
   });
 
   it("注入脚本插到 </body> 之前，保留原文档内容", () => {
