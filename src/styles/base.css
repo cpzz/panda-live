@@ -4103,6 +4103,54 @@ body.resizing * {
   right: 8px;
   color: var(--muted);
   font-size: 10.5px;
+  z-index: 2;
+}
+
+/* PDF 文字层：透明可点选，字形由下方位图呈现，仅用于选中与 Ctrl+C 复制。
+   pdf.js v6 的 TextLayer 只写入 left/top 百分比与 --font-height/--scale-x/--rotate 等 CSS 变量，
+   真正的位置、字号与变换由本处样式消费；必须与 web/pdf_viewer.css 的 .textLayer 一致，
+   否则 span 会按行内流排布到左上角，与位图脱节（选中背景却选不到可见文字）。
+   --total-scale-factor 由组件按显示缩放（CSS 像素 / PDF 用户单位）内联注入。 */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  color: transparent;
+  z-index: 1;
+
+  --total-scale-factor: 1;
+  --min-font-size: 1;
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  /* pdf.js setLayerDimensions 用 round(down, scale*W, var(--scale-round-x)) 定容器宽高；
+     缺省这两个变量会让该内联 width/height 计算无效而回退 auto，从而只能靠 inset:0 + aspect-ratio 兜底
+     （受边框/盒模型/宽高比取整影响）。显式给 1px 使其确定地钉到 = 位图 CSS 盒，稳定对齐。 */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.pdf-text-layer span {
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  color: transparent;
+  user-select: text;
+  -webkit-user-select: text;
+
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+/* 标记内容包装层不产生盒，直接透传给内部 span。 */
+.pdf-text-layer .markedContent {
+  display: contents;
 }
 
 /* TeX 编译产物不需要独立 PDF 的外框/底色/阴影，页面直接与预览背景衔接。 */

@@ -22,6 +22,10 @@ export const MSG_ZOOM_APPLY = `${MSG_PREFIX}apply`;
  * 不冒泡到父文档，父窗口据此补发事件以关闭工作区菜单等浮层。
  */
 export const MSG_PREVIEW_POINTER = `${MSG_PREFIX}pointer`;
+/** 父 → 子：请求按内容宽度铺满（页宽显示）。 */
+export const MSG_FIT_WIDTH_REQUEST = `${MSG_PREFIX}fit-width-request`;
+/** 子 → 父：页宽显示已应用，回报所用缩放百分比（父据此同步工具栏/记忆）。 */
+export const MSG_FIT_WIDTH_RESULT = `${MSG_PREFIX}fit-width-result`;
 
 export const HTML_ZOOM_MIN = 30;
 export const HTML_ZOOM_MAX = 500;
@@ -44,6 +48,8 @@ export function htmlPreviewInjectScript(): string {
   var READY = ${JSON.stringify(MSG_ZOOM_READY)};
   var APPLY = ${JSON.stringify(MSG_ZOOM_APPLY)};
   var POINTER = ${JSON.stringify(MSG_PREVIEW_POINTER)};
+  var FIT_REQ = ${JSON.stringify(MSG_FIT_WIDTH_REQUEST)};
+  var FIT_RES = ${JSON.stringify(MSG_FIT_WIDTH_RESULT)};
   var MIN = ${HTML_ZOOM_MIN};
   var MAX = ${HTML_ZOOM_MAX};
 
@@ -54,12 +60,24 @@ export function htmlPreviewInjectScript(): string {
     var value = Math.min(MAX, Math.max(MIN, Number(zoom) || 100));
     document.documentElement.style.zoom = String(value / 100);
   }
+  // 页宽显示：按自然尺寸量内容全宽，再铺满可用宽度。同一 tick 内完成重置测量与应用，
+  // 浏览器未及重排即恢复，不产生闪烁；随后回报缩放值给父窗口同步工具栏/记忆。
+  function doFitWidth() {
+    document.documentElement.style.zoom = "";
+    var contentW = Math.max(document.body ? document.body.scrollWidth : 0, document.documentElement.scrollWidth);
+    var avail = document.documentElement.clientWidth;
+    var fit = 100;
+    if (contentW > 0 && avail > 0) fit = Math.min(MAX, Math.max(MIN, Math.round((avail / contentW) * 100)));
+    apply(fit);
+    try { window.parent.postMessage({ type: FIT_RES, zoom: fit }, "*"); } catch (e) {}
+  }
 
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var data = event.data;
-    if (!data || data.type !== APPLY) return;
-    apply(data.zoom);
+    if (!data) return;
+    if (data.type === APPLY) apply(data.zoom);
+    else if (data.type === FIT_REQ) doFitWidth();
   });
 
   // iframe 是独立 browsing context，内部点击不会冒泡到父文档。用捕获阶段

@@ -8,11 +8,11 @@ import {
   DiagramZoomToolbar,
   measuredBaseWidth,
   useDiagramZoomShortcuts,
-  usePreviewZoomMode,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
 import { StatusZoomToolbar } from "./status-zoom-slot";
+import { usePreviewZoomMemory } from "./zoom-memory";
 import {
   buildDocxOutlineFromDom,
   readDocxDocumentXml,
@@ -83,15 +83,21 @@ function OfficeMessage({ title, hint }: { title: string; hint?: string }) {
 function DocxBody({
   bytes,
   onOutline,
+  zoomKey,
 }: {
   bytes: Uint8Array;
   onOutline?: (items: OutlineItem[]) => void;
+  /** 缩放记忆键（文档路径），切走切回恢复原比例。 */
+  zoomKey?: unknown;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const styleRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(bytes);
+  // 缩放比例会话级记忆：切走切回恢复原比例（键=文档路径）。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    zoomKey ?? bytes,
+    1,
+  );
   /** 页宽显示后的实测校正标记：按真实渲染宽度修正测量误差，直到恰好铺满。 */
   const fitWidthPendingRef = useRef(false);
 
@@ -257,6 +263,30 @@ interface XlsxDragState {
   tr?: HTMLTableRowElement;
 }
 
+/** 写入剪贴板：优先 Clipboard API，失败（权限/非安全上下文）回退 execCommand。 */
+async function writeClipboardText(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // 回退到 execCommand。
+  }
+  const helper = document.createElement("textarea");
+  helper.value = text;
+  helper.style.position = "fixed";
+  helper.style.opacity = "0";
+  document.body.appendChild(helper);
+  helper.select();
+  try {
+    document.execCommand("copy");
+  } catch {
+    // 忽略复制失败。
+  }
+  helper.remove();
+}
+
 /** xlsx 分支：HTML 表格 + 单元格/行列选择 + 拖拽框选 + 拖表头调宽/调高；sheet 标签吸底（贴近 Excel）。
  * 表格由纯函数 sheetToTableHtml 生成静态 HTML，交互层用事件委托 + 直接改 DOM 类，
  * 避免把大表重构成 React 状态树（只读预览，重渲染既重又会重置滚动）。 */
@@ -409,6 +439,69 @@ function XlsxBody({ sheets }: { sheets: OfficeSheetInfo[] }) {
     [clearSelection, forEachCell, markHeaders],
   );
 
+  /** 收集当前选中单元格的 bounding box，按行主序生成 TSV；无选中返回空串。 */
+  const buildSelectionTsv = useCallback((): string => {
+    const root = bodyRef.current;
+    if (!root) return "";
+    const selected = Array.from(
+      root.querySelectorAll<HTMLTableCellElement>(
+        "td.cell-selected, td.range-selected, td.row-selected, td.col-selected",
+      ),
+    );
+    let rMin = Infinity;
+    let rMax = -1;
+    let cMin = Infinity;
+    let cMax = -1;
+    for (const td of selected) {
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      if (r < 0 || c < 0) continue;
+      if (r < rMin) rMin = r;
+      if (r > rMax) rMax = r;
+      if (c < cMin) cMin = c;
+      if (c > cMax) cMax = c;
+    }
+    if (rMax < 0) return "";
+    const lines: string[] = [];
+    for (let r = rMin; r <= rMax; r += 1) {
+      const row: string[] = [];
+      for (let c = cMin; c <= cMax; c += 1) {
+        const cell = root.querySelector<HTMLTableCellElement>(
+          `td[data-r="${r}"][data-c="${c}"]`,
+        );
+        const text =
+          cell?.querySelector(".office-xlsx-celltext")?.textContent ?? cell?.textContent ?? "";
+        row.push((text ?? "").trim());
+      }
+      lines.push(row.join("\t"));
+    }
+    return lines.join("\n");
+  }, []);
+
+  // Ctrl/Cmd+C：把当前选中单元格/区域的值（行主序 TSV）写入剪贴板。
+  // 仅在表格体持有焦点且存在选中时生效，避免与编辑器/输入框的复制冲突。
+  useEffect(() => {
+    const onCopy = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() !== "c" && e.code !== "KeyC") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      const root = bodyRef.current;
+      if (!root || !root.contains(document.activeElement)) return;
+      const tsv = buildSelectionTsv();
+      if (!tsv) return;
+      e.preventDefault();
+      void writeClipboardText(tsv);
+    };
+    window.addEventListener("keydown", onCopy);
+    return () => window.removeEventListener("keydown", onCopy);
+  }, [buildSelectionTsv]);
+
   // 切换工作表时清空选择与拖拽状态（React 重写 innerHTML 已随之清除，这里兜底），并重置名称框/内容栏。
   useEffect(() => {
     dragRef.current = null;
@@ -544,6 +637,8 @@ function XlsxBody({ sheets }: { sheets: OfficeSheetInfo[] }) {
       if (e.button !== 0) return;
       const target = e.target as HTMLElement;
       if (!root.contains(target)) return;
+      // 选中交互时让表格体获得焦点（tabIndex=-1，不进 Tab 序），使后续 Ctrl+C 能据此判定在表格内。
+      root.focus({ preventScroll: true });
 
       // 列头：右缘拖列宽，否则整列选中。
       if (target.classList.contains("office-xlsx-colhead")) {
@@ -689,6 +784,7 @@ function XlsxBody({ sheets }: { sheets: OfficeSheetInfo[] }) {
         <div
           className={`office-xlsx-body${wrap ? "" : " no-wrap"}`}
           ref={bodyRef}
+          tabIndex={-1}
           dangerouslySetInnerHTML={{ __html: html }}
         />
       </div>
@@ -733,9 +829,12 @@ function XlsxBody({ sheets }: { sheets: OfficeSheetInfo[] }) {
 }
 
 /** pptx 分支：幻灯片竖排 + 页码标签，缩放工具栏与 PDF/图表/图片预览一致。 */
-function PptxBody({ slides }: { slides: string[] }) {
-  const [zoom, setZoom] = useState(1);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(slides);
+function PptxBody({ slides, zoomKey }: { slides: string[]; zoomKey?: unknown }) {
+  // 缩放比例会话级记忆：切走切回恢复原比例（键=文档路径）。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    zoomKey ?? slides,
+    1,
+  );
   const pagesRef = useRef<HTMLDivElement>(null);
 
   /** 默认显示与页宽显示共用同一视口测量和基准页宽。 */
@@ -892,7 +991,7 @@ export function OfficeDocumentPreview({
   if (phase.kind === "docx") {
     return (
       <div className="office-viewer office-viewer-docx">
-        <DocxBody bytes={phase.bytes} onOutline={onOutline} />
+        <DocxBody bytes={phase.bytes} onOutline={onOutline} zoomKey={path} />
       </div>
     );
   }
@@ -905,7 +1004,7 @@ export function OfficeDocumentPreview({
   }
   return (
     <div className="office-viewer">
-      <PptxBody slides={phase.slides} />
+      <PptxBody slides={phase.slides} zoomKey={path} />
     </div>
   );
 }

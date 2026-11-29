@@ -15,6 +15,8 @@ import {
   HTML_ZOOM_MAX,
   HTML_ZOOM_MIN,
   HTML_ZOOM_STEP,
+  MSG_FIT_WIDTH_REQUEST,
+  MSG_FIT_WIDTH_RESULT,
   MSG_PREVIEW_POINTER,
   MSG_ZOOM_APPLY,
   MSG_ZOOM_GESTURE,
@@ -64,10 +66,10 @@ import {
   DIAGRAM_ZOOM_MIN,
   diagramViewerWidth,
   useDiagramZoomShortcuts,
-  usePreviewZoomMode,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
+import { claimAutoFit, usePreviewZoomMemory } from "./zoom-memory";
 import { svgNaturalWidth } from "../render/diagram/sanitize";
 import { DIAGRAM_OPEN_EVENT } from "../render/markdown/diagram-preview";
 import { PerformanceOverlay } from "./PerformanceOverlay";
@@ -460,9 +462,11 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
   // 独立图表预览的缩放：会话级，不落盘；100% = 自然尺寸。
   // 适配宽度为一次性动作；首图渲染后按全局设置自动适配一次，之后缩放自由。
   const bodyRef = useRef<HTMLDivElement>(null);
-  const fittedRef = useRef<string | null>(null);
-  const [zoom, setZoom] = useState(100);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(document.id);
+  // 缩放比例会话级记忆：切走切回恢复原比例；自动适配用 claimAutoFit 保证一次会话只适配一次。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    document.id,
+    100,
+  );
   const kind = document.format === "mermaid" ? "mermaid" : "plantuml";
   const requestId = `preview:${document.id}`;
 
@@ -529,11 +533,11 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
     markFitWidth();
   }, [natural, markFitWidth]);
 
-  // 每个文档首图渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次。
+  // 每个文档首图渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
   useEffect(() => {
-    if (fittedRef.current === document.id || natural <= 0) return;
-    fittedRef.current = document.id;
-    if (settingsStore.getState().appearance.diagramFitWidth) applyAutoFit();
+    if (natural <= 0) return;
+    if (!settingsStore.getState().appearance.diagramFitWidth) return;
+    if (claimAutoFit(document.id)) applyAutoFit();
   }, [document.id, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
@@ -580,10 +584,12 @@ function svgDataUrl(source: string): string {
 function SvgPreviewPane({ document, enabled }: { document: DocumentState; enabled: boolean }) {
   const [src, setSrc] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(100);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(document.id);
+  // 缩放比例会话级记忆：切走切回恢复原比例。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    document.id,
+    100,
+  );
   const bodyRef = useRef<HTMLDivElement>(null);
-  const fittedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -628,11 +634,11 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
     markFitWidth();
   }, [natural, markFitWidth]);
 
-  // 每个文档首次渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次。
+  // 每个文档首次渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖。
   useEffect(() => {
-    if (fittedRef.current === document.id || natural <= 0) return;
-    fittedRef.current = document.id;
-    if (settingsStore.getState().appearance.diagramFitWidth) applyAutoFit();
+    if (natural <= 0) return;
+    if (!settingsStore.getState().appearance.diagramFitWidth) return;
+    if (claimAutoFit(document.id)) applyAutoFit();
   }, [document.id, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
@@ -676,8 +682,16 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
  */
 function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabled: boolean }) {
   const [srcDoc, setSrcDoc] = useState("");
-  const [zoom, setZoom] = useState(HTML_ZOOM_DEFAULT);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(document.id);
+  // 加载态：首屏渲染慢时显示"加载中…"占位，iframe onLoad 后清除。
+  const [loading, setLoading] = useState(true);
+  // 记录已下发的 srcDoc：仅内容真正变化才进入加载态，避免可见性切换（srcDoc 不变、不再触发 load）时占位卡住。
+  const srcDocRef = useRef(srcDoc);
+  srcDocRef.current = srcDoc;
+  // 缩放比例会话级记忆：切走切回恢复原比例。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    document.id,
+    HTML_ZOOM_DEFAULT,
+  );
   const frameRef = useRef<HTMLIFrameElement>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -702,14 +716,23 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
     markDefault();
     setZoom(HTML_ZOOM_DEFAULT);
   }, [markDefault]);
+  // 页宽显示：请求 iframe 按内容宽度铺满；子脚本量算并回报缩放值（onMessage 的 FIT_RESULT 分支同步状态）。
   const applyFitWidth = useCallback((): void => {
-    markFitWidth();
-    setZoom(HTML_ZOOM_DEFAULT);
-  }, [markFitWidth]);
+    try {
+      frameRef.current?.contentWindow?.postMessage({ type: MSG_FIT_WIDTH_REQUEST }, "*");
+    } catch {
+      // opaque origin 下 postMessage 一般可用；失败时跳过本次适配。
+    }
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
-    const timer = setTimeout(() => setSrcDoc(buildHtmlPreviewDoc(document.content)), 150);
+    const next = buildHtmlPreviewDoc(document.content);
+    // 仅在 srcDoc 真正变化时进入加载态：srcDoc 不变时 iframe 不重载、onLoad 不再触发，
+    // 若仍 setLoading(true) 会导致"加载中…"占位卡住（如从源码模式切回预览）。
+    // 注：buildHtmlPreviewDoc 恒注入 <script>，故 next 永不为空，空文档也会正常加载并触发 onLoad。
+    if (next !== srcDocRef.current) setLoading(true);
+    const timer = setTimeout(() => setSrcDoc(next), 150);
     return () => clearTimeout(timer);
   }, [document.content, enabled]);
 
@@ -733,7 +756,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   useEffect(() => {
     const onMessage = (event: MessageEvent): void => {
       if (event.source !== frameRef.current?.contentWindow) return;
-      const data = event.data as { type?: string; action?: string } | null;
+      const data = event.data as { type?: string; action?: string; zoom?: number } | null;
       if (!data || typeof data !== "object") return;
       if (data.type === MSG_ZOOM_READY) {
         applyZoom(zoomRef.current);
@@ -741,6 +764,13 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
         if (data.action === "reset") applyDefault();
         else if (data.action === "in") stepZoomBy(HTML_ZOOM_STEP);
         else if (data.action === "out") stepZoomBy(-HTML_ZOOM_STEP);
+      } else if (data.type === MSG_FIT_WIDTH_RESULT) {
+        // iframe 已按内容宽度铺满并回报所用缩放，这里同步工具栏/记忆状态。
+        const fitted = Number(data.zoom);
+        if (Number.isFinite(fitted)) {
+          markFitWidth();
+          setZoom(clampHtmlZoom(fitted));
+        }
       } else if (data.type === MSG_PREVIEW_POINTER) {
         // iframe 是独立 browsing context，内部点击不冒泡到父文档，父侧 mousedown/focusin
         // 监听收不到。这里在 iframe 元素上补发一个冒泡的 mousedown，触发工作区菜单等
@@ -750,7 +780,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applyZoom, applyDefault, stepZoomBy]);
+  }, [applyZoom, applyDefault, stepZoomBy, markFitWidth, setZoom]);
 
   // 父侧快捷键：焦点/指针不在 iframe 内时（如刚打开、切到预览栏）同样能缩放。
   // 带 enabled 门控：源码/分栏的源码栏等隐藏预览时不拦截全局快捷键。
@@ -799,13 +829,24 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
             label={t("HTML 缩放")}
           />
         </StatusZoomToolbar>
-        <iframe
-          ref={frameRef}
-          className="html-preview-frame"
-          title={t("HTML 预览")}
-          sandbox="allow-scripts"
-          srcDoc={srcDoc}
-        />
+        <div className="html-preview-host">
+          <iframe
+            ref={frameRef}
+            className="html-preview-frame"
+            title={t("HTML 预览")}
+            sandbox="allow-scripts"
+            srcDoc={srcDoc}
+            onLoad={() => {
+              // 仅真实内容加载完成后清除加载态（初始空文档的 load 不清除）。
+              if (srcDoc) setLoading(false);
+            }}
+          />
+          {loading ? (
+            <div className="html-preview-loading" role="status">
+              <span>{t("正在加载 HTML…")}</span>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -816,8 +857,11 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
   const [src, setSrc] = useState("");
   const [natural, setNatural] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(100);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(document.path);
+  // 缩放比例会话级记忆（键用文档路径，图片文件预览无稳定 id）。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    document.path,
+    100,
+  );
   const bodyRef = useRef<HTMLDivElement>(null);
   const path = document.path;
 
@@ -866,11 +910,12 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
     markFitWidth();
   }, [natural, markFitWidth]);
 
-  // 每个文档加载后按「设置 → 外观 → 图表适配宽度」自动适配一次；后续缩放由用户控制。
+  // 每个文档加载后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
   useEffect(() => {
     if (natural <= 0) return;
-    if (settingsStore.getState().appearance.diagramFitWidth) applyAutoFit();
-  }, [natural, applyAutoFit]);
+    if (!settingsStore.getState().appearance.diagramFitWidth) return;
+    if (claimAutoFit(document.path)) applyAutoFit();
+  }, [document.path, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
   // 图片缩放快捷键：仅在支持缩放的显示里生效；Ctrl+0 与「默认显示」一致。
@@ -1100,7 +1145,9 @@ function TexPreviewPane({
       {busy && (
         <p className="placeholder">{t("编译中…（首次编译需下载 TeX 宏包，可能需要几分钟）")}</p>
       )}
-      {texSource ? <PdfPreview source={texSource} zoomVisible={enabled} /> : null}
+      {texSource ? (
+        <PdfPreview source={texSource} zoomVisible={enabled} zoomKey={document.id} />
+      ) : null}
       {result && !result.ok && result.diagnostics.length > 0 && (
         <ul className="tex-diagnostics">
           {result.diagnostics.map((diagnostic, index) => (

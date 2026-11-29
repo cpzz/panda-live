@@ -5,12 +5,12 @@ import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
 import {
   DiagramZoomToolbar,
   useDiagramZoomShortcuts,
-  usePreviewZoomMode,
   zoomToContain,
   zoomToFitWidth,
 } from "./DiagramViewerDialog";
 import { Icon } from "./icons";
 import { StatusZoomToolbar } from "./status-zoom-slot";
+import { usePreviewZoomMemory } from "./zoom-memory";
 
 interface PageSlot {
   pageNumber: number;
@@ -40,12 +40,15 @@ export function PdfPreview({
   source,
   onConvert,
   zoomVisible = true,
+  zoomKey,
 }: {
   source: PdfSource;
   /** 传入后才在工具栏显示「转 Markdown」按钮（磁盘 PDF 才提供，TeX 编译产物不提供）。 */
   onConvert?: () => Promise<void> | void;
   /** 缩放工具栏是否 portal 到状态栏；TeX 编译预览在源码模式下不显示。 */
   zoomVisible?: boolean;
+  /** 缩放记忆键（磁盘 PDF 用路径，TeX 用文档 id）；缺省时按来源对象区分。 */
+  zoomKey?: unknown;
 }) {
   const [converting, setConverting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -55,11 +58,14 @@ export function PdfPreview({
   const [slots, setSlots] = useState<PageSlot[]>([]);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
   // 基准页宽（固定 px）= min(视口可用宽, 820)。必须用固定宽度而非 min(100%,820px)：
   // 百分比宽度与 CSS zoom 相乘时，超过页宽后视觉宽度会被视口封顶，继续放大不再变化。
   const [baseWidth, setBaseWidth] = useState<number>(PAGE_MAX_WIDTH);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(source);
+  // 缩放比例会话级记忆：同一文档切走切回恢复原比例（键=路径/文档 id）。
+  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
+    zoomKey ?? source,
+    1,
+  );
   const [pageInput, setPageInput] = useState("1");
   const [theme, setTheme] = useState<AppTheme>(resolveTheme);
   useEffect(() => onThemeChange(setTheme), []);
@@ -72,7 +78,7 @@ export function PdfPreview({
     setSlots([]);
     setProgress(0);
     setError(null);
-    setZoom(1);
+    // 不再在此重置 zoom：比例由 usePreviewZoomMemory 按文档键恢复，避免每次加载都归 100%。
     setPageInput("1");
 
     const load = async (): Promise<void> => {
@@ -164,13 +170,18 @@ export function PdfPreview({
       target.dataset.rendered = "1";
       const page = await pdf.getPage(pageNumber);
       if (cancelled) return;
+      // 重绘（缩放变化）时先清掉上一次生成的位图与文字层，保留页面编号标签。
+      target.querySelector(".pdf-page-canvas")?.remove();
+      target.querySelector(".pdf-text-layer")?.remove();
+      const baseViewport = page.getViewport({ scale: 1 });
       // 版面宽度固定 820px，CSS zoom 负责显示缩放；位图按缩放后的实际宽度渲染以保持清晰。
       const width = Math.round((target.clientWidth || PAGE_MAX_WIDTH) * zoom);
       // 至少 2 倍超采样：PDF 内容为位图，按 CSS 像素 1:1 渲染后再放大会发虚。
       const pixelRatio = Math.max(window.devicePixelRatio || 1, 2);
-      const scale = (width / page.getViewport({ scale: 1 }).width) * pixelRatio;
+      const scale = (width / baseViewport.width) * pixelRatio;
       const viewport = page.getViewport({ scale });
       const canvas = document.createElement("canvas");
+      canvas.className = "pdf-page-canvas";
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       canvas.style.width = "100%";
@@ -193,7 +204,32 @@ export function PdfPreview({
         tasks.delete(task);
       }
       if (cancelled) return;
-      target.replaceChildren(canvas);
+      target.appendChild(canvas);
+
+      // 文字层：透明可点选，覆盖在位图之上，选中后可直接 Ctrl+C 复制。
+      // 用与位图 CSS 盒等宽的视口（scale 使视口宽 = 位图 CSS 宽）保证字形对齐；
+      // 祖先 .pdf-pages 的 CSS zoom 同时缩放位图与文字层，任意缩放下都保持对齐。
+      const textLayer = document.createElement("div");
+      textLayer.className = "pdf-text-layer";
+      target.appendChild(textLayer);
+      // 文字层显示缩放：CSS 像素 / PDF 用户单位，与位图 display 宽（= clientWidth）一致。
+      // 注入 --total-scale-factor 让 .pdf-text-layer 的字号公式按显示宽换算；
+      // 祖先 .pdf-pages 的 CSS zoom 同时缩放位图与文字层，任意缩放下仍保持对齐。
+      const cssScale = (target.clientWidth || PAGE_MAX_WIDTH) / baseViewport.width;
+      textLayer.style.setProperty("--total-scale-factor", String(cssScale));
+      const textViewport = page.getViewport({ scale: cssScale });
+      try {
+        const { TextLayer } = await import("pdfjs-dist");
+        const layer = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textLayer,
+          viewport: textViewport,
+        });
+        await layer.render();
+      } catch (reason) {
+        // 文字层失败不影响位图显示；该页仅不可选中复制。
+        if (!cancelled) console.warn("PDF 文字层渲染失败", reason);
+      }
     };
 
     const observer = new IntersectionObserver(
@@ -465,6 +501,10 @@ export function PdfDocumentPreview({
     );
   }
   return (
-    <PdfPreview source={source} onConvert={onConvert ? () => onConvert(data) : undefined} />
+    <PdfPreview
+      source={source}
+      zoomKey={path}
+      onConvert={onConvert ? () => onConvert(data) : undefined}
+    />
   );
 }
