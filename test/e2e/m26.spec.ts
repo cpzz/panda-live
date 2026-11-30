@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -67,7 +68,7 @@ test("M26：渲染态差异——源码 gutter、预览词级标记与删除幽�
     // 预览粒度：仅改动片段生成卡片，可返回全文。
     await page.getByRole("button", { name: "分栏", exact: true }).click();
     await page.locator(".diff-count").click();
-    await page.locator(".diff-mode-select").selectOption("fragments");
+    await selectThemedOption(page.locator(".diff-mode-select"), "fragments");
     const cards = page.locator(".diff-fragment-card");
     await expect(cards.first()).toBeVisible({ timeout: 20_000 });
     await expect(cards.first().locator(".diff-fragment-breadcrumb")).toContainText("Hello");

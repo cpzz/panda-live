@@ -2,6 +2,7 @@ import { Fragment, type Node as PMNode } from "prosemirror-model";
 import { TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { t } from "../../i18n";
+import { confirmDialog } from "../../services/confirm-dialog";
 
 function actionButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
   const button = document.createElement("button");
@@ -92,8 +93,8 @@ export class TabSetNodeView implements NodeView {
     this.tabs = document.createElement("div");
     this.tabs.className = "myst-tab-tabs";
     this.addButton = actionButton("+", t("新增页签"), () => this.addTab());
-    this.deleteButton = actionButton("−", t("删除当前页签"), () => this.deleteTab());
-    const deleteSetButton = actionButton("×", t("删除页签集"), () => this.deleteSet());
+    this.deleteButton = actionButton("−", t("删除当前页签"), () => void this.deleteTab());
+    const deleteSetButton = actionButton("×", t("删除页签集"), () => void this.deleteSet());
     const actions = document.createElement("div");
     actions.className = "myst-nodeview-actions";
     actions.append(this.addButton, this.deleteButton, deleteSetButton);
@@ -239,10 +240,10 @@ export class TabSetNodeView implements NodeView {
     this.view.focus();
   }
 
-  private deleteTab(): void {
+  private async deleteTab(): Promise<void> {
     if (this.isReadOnly() || this.node.content.childCount <= 1) return;
     const label = this.labels[this.active] ?? t("页签 {0}", this.active + 1);
-    if (!window.confirm(t("确定删除页签“{0}”吗？", label))) return;
+    if (!(await confirmDialog(t("确定删除页签“{0}”吗？", label), { danger: true }))) return;
     const pos = this.getPos();
     if (pos == null) return;
     let start = -1;
@@ -258,9 +259,9 @@ export class TabSetNodeView implements NodeView {
     this.view.focus();
   }
 
-  private deleteSet(): void {
+  private async deleteSet(): Promise<void> {
     if (this.isReadOnly()) return;
-    if (!window.confirm(t("确定删除整个页签集及其全部内容吗？"))) return;
+    if (!(await confirmDialog(t("确定删除整个页签集及其全部内容吗？"), { danger: true }))) return;
     replaceContainerWithParagraph(this.view, this.getPos, this.node);
   }
 
@@ -301,7 +302,7 @@ export class GridNodeView implements NodeView {
     const rowsLabel = document.createElement("span");
     rowsLabel.className = "myst-grid-option";
     rowsLabel.append(document.createTextNode(t("行数")));
-    this.rowsInput = numberInput(t("栅格行数"), 1, 100, (value) => this.resizeRows(value));
+    this.rowsInput = numberInput(t("栅格行数"), 1, 100, (value) => void this.resizeRows(value));
     this.rowsInput.className = "myst-grid-row-count";
     rowsLabel.append(this.rowsInput);
     const rowControls = document.createElement("div");
@@ -311,7 +312,7 @@ export class GridNodeView implements NodeView {
     const columnsLabel = document.createElement("label");
     columnsLabel.className = "myst-grid-option";
     columnsLabel.append(document.createTextNode(t("列数")));
-    this.columnsInput = numberInput(t("栅格列数"), 1, 12, (value) => this.resizeColumns(value));
+    this.columnsInput = numberInput(t("栅格列数"), 1, 12, (value) => void this.resizeColumns(value));
     this.columnsInput.className = "myst-grid-column-count";
     columnsLabel.append(this.columnsInput);
     const columnControls = document.createElement("div");
@@ -329,8 +330,8 @@ export class GridNodeView implements NodeView {
     outlineLabel.append(this.outlineCheckbox, document.createTextNode(t("显示轮廓")));
 
     this.addButton = actionButton("+", t("新增栅格项"), () => this.addItem());
-    this.deleteButton = actionButton("−", t("删除当前栅格项"), () => this.deleteItem());
-    const deleteGridButton = actionButton("×", t("删除栅格"), () => this.deleteGrid());
+    this.deleteButton = actionButton("−", t("删除当前栅格项"), () => void this.deleteItem());
+    const deleteGridButton = actionButton("×", t("删除栅格"), () => void this.deleteGrid());
     const actions = document.createElement("div");
     actions.className = "myst-nodeview-actions";
     actions.append(this.addButton, this.deleteButton, deleteGridButton);
@@ -420,13 +421,13 @@ export class GridNodeView implements NodeView {
     tr.setSelection(TextSelection.near(tr.doc.resolve(itemPos + 2)));
   }
 
-  private resizeRows(value: number): void {
+  private async resizeRows(value: number): Promise<void> {
     if (this.isReadOnly()) return;
     const current = this.gridRows();
     const rows = Number.isFinite(value) ? Math.min(100, Math.max(1, Math.trunc(value))) : current;
     this.rowsInput.value = String(current);
     if (rows === current) return;
-    if (rows < current && !window.confirm(t("确定将行数从 {0} 调整为 {1} 吗？末尾行及其内容将被删除。", current, rows))) {
+    if (rows < current && !(await confirmDialog(t("确定将行数从 {0} 调整为 {1} 吗？末尾行及其内容将被删除。", current, rows), { danger: true }))) {
       return;
     }
     const pos = this.getPos();
@@ -456,13 +457,13 @@ export class GridNodeView implements NodeView {
     this.view.focus();
   }
 
-  private resizeColumns(value: number): void {
+  private async resizeColumns(value: number): Promise<void> {
     if (this.isReadOnly()) return;
     const current = this.gridColumns();
     const columns = Number.isFinite(value) ? Math.min(12, Math.max(1, Math.trunc(value))) : current;
     this.columnsInput.value = String(current);
     if (columns === current) return;
-    if (columns < current && !window.confirm(t("确定将列数从 {0} 调整为 {1} 吗？右侧列及其内容将被删除。", current, columns))) {
+    if (columns < current && !(await confirmDialog(t("确定将列数从 {0} 调整为 {1} 吗？右侧列及其内容将被删除。", current, columns), { danger: true }))) {
       return;
     }
     const pos = this.getPos();
@@ -505,9 +506,9 @@ export class GridNodeView implements NodeView {
     this.view.focus();
   }
 
-  private deleteItem(): void {
+  private async deleteItem(): Promise<void> {
     if (this.isReadOnly() || this.node.content.childCount <= 1) return;
-    if (!window.confirm(t("确定删除当前栅格项吗？"))) return;
+    if (!(await confirmDialog(t("确定删除当前栅格项吗？"), { danger: true }))) return;
     const pos = this.getPos();
     if (pos == null) return;
     let start = -1;
@@ -523,9 +524,9 @@ export class GridNodeView implements NodeView {
     this.view.focus();
   }
 
-  private deleteGrid(): void {
+  private async deleteGrid(): Promise<void> {
     if (this.isReadOnly()) return;
-    if (!window.confirm(t("确定删除整个栅格及其全部内容吗？"))) return;
+    if (!(await confirmDialog(t("确定删除整个栅格及其全部内容吗？"), { danger: true }))) return;
     replaceContainerWithParagraph(this.view, this.getPos, this.node);
   }
 }

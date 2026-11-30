@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, mergeSettings, patchSettings, SETTINGS_SCHEMA_VERSION } from "../../src/shared/settings";
+import {
+  DEFAULT_SETTINGS,
+  GLASS_THEMES,
+  GLASS_TOOLBAR_COLORS,
+  mergeSettings,
+  patchSettings,
+  SETTINGS_SCHEMA_VERSION,
+  themeUsesDarkColors,
+} from "../../src/shared/settings";
 
 describe("设置合并", () => {
   it("空输入回落到默认值", () => {
@@ -14,13 +22,41 @@ describe("设置合并", () => {
       editor: { autoSave: "yes", tabSize: 0, eol: "crlf-ish" },
       privacy: { logLevel: "verbose" },
     });
-    expect(merged.appearance.theme).toBe("system");
+    expect(merged.appearance.theme).toBe("light");
     expect(merged.appearance.fontSize).toBe(28);
     expect(merged.editor.autoSave).toBe(true);
     expect(merged.editor.tabSize).toBe(1);
     expect(merged.editor.eol).toBe("preserve");
     expect(merged.privacy.logLevel).toBe("info");
     expect(merged.schemaVersion).toBe(SETTINGS_SCHEMA_VERSION);
+  });
+
+  it("主题接受浅色、深色和全部渐变磨砂色板", () => {
+    for (const theme of GLASS_THEMES) {
+      expect(mergeSettings({ appearance: { theme } }).appearance.theme).toBe(theme);
+    }
+    expect(mergeSettings({ appearance: { theme: "dark" } }).appearance.theme).toBe("dark");
+    expect(mergeSettings({ appearance: { theme: "system" } }).appearance.theme).toBe("light");
+  });
+
+  it("渐变磨砂按色板映射内容明暗", () => {
+    expect(themeUsesDarkColors("light")).toBe(false);
+    expect(themeUsesDarkColors("dark")).toBe(true);
+    expect(themeUsesDarkColors("glass")).toBe(true);
+    expect(themeUsesDarkColors("glass-light-blue")).toBe(false);
+    expect(themeUsesDarkColors("glass-forest")).toBe(true);
+    expect(themeUsesDarkColors("glass-mint")).toBe(false);
+    expect(themeUsesDarkColors("glass-amber")).toBe(true);
+    expect(themeUsesDarkColors("glass-wheat")).toBe(false);
+    expect(themeUsesDarkColors("glass-red")).toBe(true);
+    expect(themeUsesDarkColors("glass-pink")).toBe(true);
+  });
+
+  it("每套磨砂主题都有标题栏首帧颜色", () => {
+    expect(Object.keys(GLASS_TOOLBAR_COLORS)).toEqual([...GLASS_THEMES]);
+    for (const color of Object.values(GLASS_TOOLBAR_COLORS)) {
+      expect(color).toMatch(/^#[0-9a-f]{6}$/);
+    }
   });
 
   it("未知字段在读取时保留", () => {

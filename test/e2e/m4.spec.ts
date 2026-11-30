@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -76,6 +77,7 @@ test("M4：工作区树、查找面板与设置持久化", async () => {
   const app = await launch(userDataDir);
   try {
     const page = await app.firstWindow();
+    await page.locator(".app").waitFor();
 
     await app.evaluate(({ dialog }, target) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
@@ -102,7 +104,7 @@ test("M4：工作区树、查找面板与设置持久化", async () => {
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const settingsModal = page.locator(".modal[aria-label='设置']");
     await expect(settingsModal).toBeVisible();
-    await settingsModal.locator(".settings-row select").first().selectOption("dark");
+    await selectThemedOption(settingsModal.getByRole("combobox").first(), "dark");
     await settingsModal.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", { timeout: 10_000 });
     await expect(settingsModal).toBeVisible();

@@ -2,6 +2,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -35,7 +36,7 @@ test("M17：保存换行符与行号设置生效", async () => {
     const saveButton = dialog.getByRole("button", { name: "保存", exact: true });
     await expect(saveButton).toBeDisabled();
     await dialog.getByRole("button", { name: "编辑" }).click();
-    await dialog.getByLabel("保存换行符").selectOption("lf");
+    await selectThemedOption(dialog.getByLabel("保存换行符"), "lf");
     await expect(saveButton).toBeEnabled();
     await dialog.getByLabel("显示行号").uncheck();
     await dialog.getByLabel("Tab 宽度").fill("4");

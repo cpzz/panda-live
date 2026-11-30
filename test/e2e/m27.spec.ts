@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -48,26 +49,25 @@ test("M27：界面语言可在设置中于中英文之间切换", async () => {
     const dialog = page.getByRole("dialog", { name: "设置" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "外观", exact: true })).toBeVisible();
-    await dialog
-      .locator(".settings-row", { hasText: "界面语言" })
-      .locator("select")
-      .selectOption("en");
+    await selectThemedOption(
+      dialog.locator(".settings-row", { hasText: "界面语言" }).getByRole("combobox"),
+      "en",
+    );
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
 
     await expect(page.getByRole("button", { name: "Source", exact: true })).toBeVisible({
       timeout: 20_000,
     });
-    // 保存按钮位于顶层工具栏，与打开着的设置对话框内 Save 同名，限定工具栏避免 strict 冲突。
-    await expect(page.locator(".toolbar [aria-label='Save File']")).toBeVisible();
+    await expect(page.getByRole("button", { name: "New File", exact: true })).toBeVisible();
 
     // 保存不关闭窗口：同一对话框切换语言后标题变为 Settings；切回中文。
     const dialogEn = page.getByRole("dialog", { name: "Settings" });
     await expect(dialogEn).toBeVisible();
     await expect(dialogEn.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
-    await dialogEn
-      .locator(".settings-row", { hasText: "Interface language" })
-      .locator("select")
-      .selectOption("zh");
+    await selectThemedOption(
+      dialogEn.locator(".settings-row", { hasText: "Interface language" }).getByRole("combobox"),
+      "zh",
+    );
     await dialogEn.getByRole("button", { name: "Save", exact: true }).click();
 
     await expect(page.getByRole("button", { name: "源码", exact: true })).toBeVisible({

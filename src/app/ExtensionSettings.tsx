@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { describeError } from "../shared/errors";
 import type { ExtensionInfo } from "../shared/extensions";
+import { confirmDialog } from "../services/confirm-dialog";
 
 interface ExtensionSettingsProps {
   onChanged(): void;
@@ -40,13 +41,13 @@ export function ExtensionSettings({ onChanged }: ExtensionSettingsProps) {
     }
   };
 
-  const toggle = (item: ExtensionInfo): void => {
+  const toggle = async (item: ExtensionInfo): Promise<void> => {
     if (item.enabled) {
       void run(() => window.panda.ext.disable(item.id));
       return;
     }
     const permissions = item.permissions.length > 0 ? item.permissions.join(", ") : t("无");
-    const confirmed = window.confirm(
+    const confirmed = await confirmDialog(
       t(
         "发布者：{0}\n版本：{1}\n权限：{2}\n\n本地扩展未经验证，确定启用吗？",
         item.publisher,
@@ -58,8 +59,8 @@ export function ExtensionSettings({ onChanged }: ExtensionSettingsProps) {
     void run(() => window.panda.ext.enable(item.id));
   };
 
-  const uninstall = (item: ExtensionInfo): void => {
-    if (!window.confirm(t("确定卸载扩展“{0}”吗？", item.displayName))) return;
+  const uninstall = async (item: ExtensionInfo): Promise<void> => {
+    if (!(await confirmDialog(t("确定卸载扩展“{0}”吗？", item.displayName), { danger: true }))) return;
     void run(() => window.panda.ext.uninstall(item.id));
   };
 
@@ -111,7 +112,7 @@ export function ExtensionSettings({ onChanged }: ExtensionSettingsProps) {
                 type="button"
                 className={item.enabled ? "button small ghost" : "button small primary"}
                 disabled={busy || !!item.error}
-                onClick={() => toggle(item)}
+                onClick={() => void toggle(item)}
               >
                 {item.enabled ? t("禁用") : t("启用")}
               </button>
@@ -120,7 +121,7 @@ export function ExtensionSettings({ onChanged }: ExtensionSettingsProps) {
                   type="button"
                   className="button small"
                   disabled={busy}
-                  onClick={() => uninstall(item)}
+                  onClick={() => void uninstall(item)}
                 >
                   {t("卸载")}
                 </button>

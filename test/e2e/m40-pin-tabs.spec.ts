@@ -36,8 +36,6 @@ test("M40：固定标签不被关闭全部关闭且随会话恢复", async () =>
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m40-ud-"));
 
   const { app, page } = await launchWithDocs(tempDir, userDataDir);
-  // 「关闭全部」会弹出 window.confirm 确认框，测试中自动接受。
-  page.on("dialog", (dialog) => void dialog.accept());
   const tabItems = page.locator(".tabstrip-items .tab-item");
   const betaTab = tabItems.filter({ hasText: "beta.md" });
   try {
@@ -52,6 +50,7 @@ test("M40：固定标签不被关闭全部关闭且随会话恢复", async () =>
 
     // 关闭全部：固定标签保留，其余全部关闭。
     await page.locator(".tab-close-all").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确定", exact: true }).click();
     await expect(tabItems).toHaveCount(1);
     await expect(betaTab).toContainText("beta.md");
 

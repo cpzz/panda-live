@@ -10,8 +10,10 @@ import type { GitPullStrategy } from "../shared/settings";
 import type { GitStore, GitStoreState } from "../services/git-store";
 import { describeError } from "../shared/errors";
 import { relativeToRoot } from "../utils/paths";
+import { alertDialog, confirmDialog } from "../services/confirm-dialog";
 import { localeTag, t } from "../i18n";
 import { Icon } from "./icons";
+import { ThemedSelect } from "./ThemedSelect";
 
 interface GitPanelProps {
   store: GitStore;
@@ -603,15 +605,15 @@ export function GitPanel({
   const repoPicker = (
     <label className="git-repo-picker">
       <Icon name="folder" size={12} />
-      <select
+      <ThemedSelect
         className="git-repo-select"
         aria-label={t("选择仓库")}
         title={repos.find((repo) => repo.path === selectedRepo)?.path ?? ""}
         value={selectedRepo ?? ""}
         disabled={busy || committing}
-        onChange={(event) => {
+        onChange={(value) => {
           if (busy || committing) return;
-          onSelectRepo(event.target.value);
+          onSelectRepo(value);
         }}
       >
         {repos.map((repo) => (
@@ -619,7 +621,7 @@ export function GitPanel({
             {repoLabels.get(repo.path) ?? repo.name}
           </option>
         ))}
-      </select>
+      </ThemedSelect>
     </label>
   );
 
@@ -652,7 +654,7 @@ export function GitPanel({
   const openWorktreeChange = (change: GitChange): void => openChange(change, "worktree");
   const openStagedChange = (change: GitChange): void => openChange(change, "index");
 
-  const confirmDiscard = (targets: GitChange[]): void => {
+  const confirmDiscard = async (targets: GitChange[]): Promise<void> => {
     const names = targets
       .map((change) => (change.origPath ? `${change.origPath} → ${change.path}` : change.path))
       .join("\n");
@@ -663,23 +665,23 @@ export function GitPanel({
           names,
         )
       : t("确定放弃以下文件的修改吗？\n{0}", names);
-    if (!window.confirm(prompt)) return;
+    if (!(await confirmDialog(prompt, { danger: true }))) return;
     const tracked = allPaths(targets.filter((change) => !change.untracked));
     const untracked = allPaths(targets.filter((change) => change.untracked));
     void store.discard(tracked, untracked).catch(() => undefined);
   };
 
-  const confirmDirty = (action: "checkout" | "commit"): boolean => {
+  const confirmDirty = async (action: "checkout" | "commit"): Promise<boolean> => {
     if (dirtyCount === 0) return true;
     if (action === "commit") {
-      return window.confirm(
+      return confirmDialog(
         t(
           "仓库内有 {0} 个未保存文档，提交只会包含已暂存内容。是否先保存全部文档？",
           dirtyCount,
         ),
       );
     }
-    return window.confirm(
+    return confirmDialog(
       t("仓库内有 {0} 个未保存文档，切换分支只使用磁盘内容。是否继续？", dirtyCount),
     );
   };
@@ -719,16 +721,16 @@ export function GitPanel({
       : t("正在向远端推送提交，请稍候…");
 
   /** 打开同步窗口；选项回到默认（拉取取设置里的拉取方式，推送不勾选强制），阶段回到确认。 */
-  const openSyncDialog = (kind: "pull" | "push"): void => {
+  const openSyncDialog = async (kind: "pull" | "push"): Promise<void> => {
     if (busy) return;
     // 按钮已按条件禁用；这里再拦一次，避免快捷键等路径绕过检查。
     if (kind === "pull" && pullBlockReason) {
-      window.alert(pullBlockReason);
+      await alertDialog(pullBlockReason);
       return;
     }
     // 分离的 HEAD、没有远程、没有待推送提交都在这里拦掉，避免执行裸 git push 后被动报错。
     if (kind === "push" && pushBlockReason) {
-      window.alert(pushBlockReason);
+      await alertDialog(pushBlockReason);
       return;
     }
     // 每次打开都回到默认：拉取取设置里的拉取方式（清掉上次的临时覆盖），推送不勾选强制。
@@ -894,10 +896,10 @@ export function GitPanel({
       .finally(() => setRemoteSaving(false));
   };
 
-  const checkout = (branch: string): void => {
+  const checkout = async (branch: string): Promise<void> => {
     setBranchOpen(false);
     if (branch === snapshot.branch) return;
-    if (!confirmDirty("checkout")) return;
+    if (!(await confirmDirty("checkout"))) return;
     void store.checkout(branch).catch(() => undefined);
   };
 
@@ -926,12 +928,12 @@ export function GitPanel({
       });
   };
 
-  const runCommit = (): void => {
+  const runCommit = async (): Promise<void> => {
     const text = message.trim();
     if (!text || busy || committing) return;
     // Amend 且零暂存时跳过暂存检查，仅改写上次提交的信息。
     if (!amend && stagedCount === 0) return;
-    if (!confirmDirty("commit")) return;
+    if (!(await confirmDirty("commit"))) return;
     setCommitting(true);
     void (async () => {
       try {
@@ -1105,7 +1107,7 @@ export function GitPanel({
                       type="button"
                       className={branch.current ? "git-branch-item active" : "git-branch-item"}
                       role="menuitem"
-                      onClick={() => checkout(branch.name)}
+                      onClick={() => void checkout(branch.name)}
                     >
                       {branch.current && <span className="git-branch-check">✓</span>}
                       <span>{branch.name}</span>
@@ -1117,9 +1119,11 @@ export function GitPanel({
                         title={t("删除分支")}
                         aria-label={t("删除分支 {0}", branch.name)}
                         onClick={() => {
-                          if (window.confirm(t("确定删除分支「{0}」吗？", branch.name))) {
-                            void store.deleteBranch(branch.name).catch(() => undefined);
-                          }
+                          void (async () => {
+                            if (await confirmDialog(t("确定删除分支「{0}」吗？", branch.name), { danger: true })) {
+                              void store.deleteBranch(branch.name).catch(() => undefined);
+                            }
+                          })();
                         }}
                       >
                         <Icon name="trash" size={12} />
@@ -1187,7 +1191,7 @@ export function GitPanel({
               title={pullBlockReason ?? t("拉取（git pull）")}
               aria-label={t("拉取")}
               disabled={busy || !canPull}
-              onClick={() => openSyncDialog("pull")}
+              onClick={() => void openSyncDialog("pull")}
             >
               <Icon name="cloud-download" size={12} />
             </button>
@@ -1199,7 +1203,7 @@ export function GitPanel({
               title={pushBlockReason ?? t("推送（git push）")}
               aria-label={t("推送")}
               disabled={busy || !canPush}
-              onClick={() => openSyncDialog("push")}
+              onClick={() => void openSyncDialog("push")}
             >
               <Icon name="cloud-upload" size={12} />
             </button>
@@ -1268,14 +1272,17 @@ export function GitPanel({
             className="button small ghost"
             disabled={busy}
             onClick={() => {
-              if (
-                !window.confirm(
-                  t("确定中止{0}吗？当前操作的中间状态会被丢弃。", abortLabel),
-                )
-              ) {
-                return;
-              }
-              void store.abort().catch(() => undefined);
+              void (async () => {
+                if (
+                  !(await confirmDialog(
+                    t("确定中止{0}吗？当前操作的中间状态会被丢弃。", abortLabel),
+                    { danger: true },
+                  ))
+                ) {
+                  return;
+                }
+                void store.abort().catch(() => undefined);
+              })();
             }}
           >
             {t("中止")}
@@ -1492,7 +1499,7 @@ export function GitPanel({
               onKeyDown={(event) => {
                 if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && canCommit) {
                   event.preventDefault();
-                  runCommit();
+                  void runCommit();
                 }
               }}
             />
@@ -1511,7 +1518,7 @@ export function GitPanel({
                 className="button small primary"
                 disabled={!canCommit}
                 title={commitHint}
-                onClick={runCommit}
+                onClick={() => void runCommit()}
               >
                 {state.busy === "提交" || committing ? t("提交中…") : t("提交")}
               </button>
@@ -1604,7 +1611,7 @@ export function GitPanel({
                     onStage={(target) =>
                       void store.stage(changePaths(target)).catch(() => undefined)
                     }
-                    onDiscard={(target) => confirmDiscard([target])}
+                    onDiscard={(target) => void confirmDiscard([target])}
                     disabled={busy}
                   />
                 ))}
@@ -1640,7 +1647,7 @@ export function GitPanel({
                     onStage={(target) =>
                       void store.stage(changePaths(target)).catch(() => undefined)
                     }
-                    onDiscard={(target) => confirmDiscard([target])}
+                    onDiscard={(target) => void confirmDiscard([target])}
                     disabled={busy}
                   />
                 ))}
@@ -1889,17 +1896,17 @@ export function GitPanel({
                   ) : (
                     <div className="git-sync-option git-sync-option-select">
                       <span>{t("拉取方式")}</span>
-                      <select
+                      <ThemedSelect
                         className="git-sync-select"
                         aria-label={t("拉取方式")}
                         value={syncStrategy}
-                        onChange={(event) =>
-                          setStrategyOverride(event.target.value as GitPullStrategy)
+                        onChange={(value) =>
+                          setStrategyOverride(value as GitPullStrategy)
                         }
                       >
                         <option value="config">{t("遵循 Git 配置")}</option>
                         <option value="rebase">{t("变基")}</option>
-                      </select>
+                      </ThemedSelect>
                     </div>
                   )}
                 </div>

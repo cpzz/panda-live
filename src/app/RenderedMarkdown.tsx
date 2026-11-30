@@ -7,6 +7,7 @@ import type { DiffViewMode } from "../shared/diff";
 import { t } from "../i18n";
 import { copyText } from "../utils/clipboard";
 import { resolveRelativePath } from "../utils/paths";
+import { confirmDialog } from "../services/confirm-dialog";
 
 /** 复制按钮图标：与全局线性图标（Lucide）风格一致。 */
 const COPY_ICON =
@@ -230,22 +231,22 @@ function classifyHref(href: string): LinkKind {
 }
 
 /** 提示用户打开外部 http(s) 链接；第一次提示后记住，后续静默打开。 */
-function confirmOpenExternal(url: string): boolean {
+async function confirmOpenExternal(url: string): Promise<boolean> {
   if (localStorage.getItem(EXTERNAL_TRUST_KEY) === "1") return true;
-  const proceed = window.confirm(
-    `即将用默认浏览器打开：\n${url}\n\n点击"确定"打开，此偏好将被记住；"取消"则不打开。`,
+  const proceed = await confirmDialog(
+    t("即将用默认浏览器打开：\n{0}\n\n点击“确定”打开，此偏好将被记住；“取消”则不打开。", url),
   );
   if (proceed) localStorage.setItem(EXTERNAL_TRUST_KEY, "1");
   return proceed;
 }
 
 /** 统一拦截预览中的 <a> 点击，分流为锚点滚动 / 本地文件打开 / 外部 URL。 */
-function handleLinkClick(
+async function handleLinkClick(
   event: MouseEvent,
   host: HTMLElement,
   filePath: string | null,
   onOpenLocalFile?: (path: string) => void,
-): void {
+): Promise<void> {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const target = event.target;
@@ -274,7 +275,7 @@ function handleLinkClick(
     case "external": {
       event.preventDefault();
       event.stopPropagation();
-      if (confirmOpenExternal(href)) {
+      if (await confirmOpenExternal(href)) {
         void window.panda.shell.openExternal(href);
       }
       return;
@@ -299,7 +300,7 @@ function handleLinkClick(
     const host = hostRef.current;
     if (!host) return;
     const onClick = (event: MouseEvent): void => {
-      handleLinkClick(event, host, filePath, onOpenLocalFile);
+      void handleLinkClick(event, host, filePath, onOpenLocalFile);
     };
     host.addEventListener("click", onClick);
     return () => host.removeEventListener("click", onClick);

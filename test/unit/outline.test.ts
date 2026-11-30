@@ -447,10 +447,11 @@ describe("大纲提取", () => {
     expect(grouped).toContain('class="outline-group-count">2</span>');
     // 分类定位工具栏：只含一个下拉框，占位项显示「分类 (N)」，选项为各分类。
     expect(grouped).toContain('class="outline-toolbar"');
-    expect(grouped).toContain('class="outline-group-select"');
+    expect(grouped).toContain("outline-group-select");
     expect(grouped).toContain('aria-label="定位分类"');
     expect(grouped).toContain("分类 (2)");
-    expect(grouped).toContain('value="类"');
+    expect(grouped).toContain('role="combobox"');
+    expect(grouped).toContain('data-value=""');
     expect(grouped).toContain('data-symbol="类"'); // 供定位滚动查找
 
     const markdown = buildOutline("# A\n## B", "markdown");

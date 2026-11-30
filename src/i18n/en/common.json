@@ -31,5 +31,6 @@
   "是": "Yes",
   "否": "No",
   "更多操作": "More actions",
+  "即将用默认浏览器打开：\n{0}\n\n点击“确定”打开，此偏好将被记住；“取消”则不打开。": "Open in the default browser:\n{0}\n\nChoose OK to open it and remember this preference, or Cancel to stay here.",
   "未知": "Unknown"
 }

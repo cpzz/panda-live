@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 const exec = promisify(execFile);
@@ -71,16 +72,21 @@ test("M39：源代码管理变更、提交与分支", async () => {
     // 这个仓库没有 remote：推送按钮直接置灰，配置入口在工具栏（与同步按钮用竖线分隔）。
     await expect(page.getByRole("button", { name: "推送", exact: true })).toBeDisabled();
 
-    // 首次配置远程：名字默认 origin，保存后推送按钮恢复可用。
+    // Add the first remote through the nested form.
     await page.getByRole("button", { name: "设置远程地址", exact: true }).click();
     const remoteDialog = page.getByRole("dialog", { name: "设置远程地址" });
     await expect(remoteDialog).toBeVisible();
-    const remoteFields = remoteDialog.locator(".git-remote-input");
+    await remoteDialog.getByRole("button", { name: "添加远程", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "添加远程" });
+    const remoteFields = addDialog.locator(".git-remote-input");
     await expect(remoteFields).toHaveCount(2);
     await expect(remoteFields.first()).toHaveValue("origin");
     await remoteFields.nth(1).fill("https://example.com/repo.git");
-    await remoteDialog.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(remoteDialog).toHaveCount(0, { timeout: 20_000 });
+    await addDialog.getByRole("button", { name: "确定", exact: true }).click();
+    await expect(addDialog).toHaveCount(0, { timeout: 20_000 });
+    await expect(remoteDialog.locator(".git-remote-row")).toContainText("origin");
+    await remoteDialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(remoteDialog).toHaveCount(0);
     await expect(page.getByRole("button", { name: "推送", exact: true })).toBeEnabled();
 
     // 点击变更项打开文档并进入 Git 差异视图。
@@ -221,7 +227,7 @@ test("M39：pull 与 push", async () => {
       timeout: 30_000,
     });
     await page.getByRole("button", { name: "完成", exact: true }).click();
-    await expect(page.locator(".git-behind")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator(".git-behind")).toHaveText("↓0", { timeout: 30_000 });
     expect(await fs.readFile(note, "utf8")).toContain("同伴追加。");
 
     // 外部修改后刷新，提交并推送。
@@ -244,7 +250,7 @@ test("M39：pull 与 push", async () => {
       timeout: 30_000,
     });
     await page.getByRole("button", { name: "完成", exact: true }).click();
-    await expect(page.locator(".git-ahead")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator(".git-ahead")).toHaveText("↑0", { timeout: 30_000 });
     expect(await git(bare, ["log", "-1", "--pretty=%s"])).toBe("应用提交");
   } finally {
     await app.close();
@@ -285,17 +291,19 @@ test("M39：多根工作区切换仓库", async () => {
 
     const picker = page.locator(".git-repo-select");
     await expect(picker).toBeVisible({ timeout: 20_000 });
-    await expect(picker.locator("option")).toHaveCount(2);
+    await picker.click();
+    await expect(page.locator(".themed-select-option")).toHaveCount(2);
+    await page.keyboard.press("Escape");
     const branchButton = page.locator(".git-branch-button");
     // 默认使用第一个工作区目录 alpha。
     await expect(branchButton).toContainText("main", { timeout: 20_000 });
 
     // 切换到 beta：分支与仓库路径随之切换。
-    await picker.selectOption({ label: "beta" });
+    await selectThemedOption(picker, beta);
     await expect(branchButton).toContainText("beta", { timeout: 20_000 });
 
     // 再次切回 alpha。
-    await picker.selectOption({ label: "alpha" });
+    await selectThemedOption(picker, alpha);
     await expect(branchButton).toContainText("main", { timeout: 20_000 });
   } finally {
     await app.close();
@@ -325,7 +333,6 @@ test("M39：重命名条目与已暂存差异", async () => {
   });
   try {
     const page = await app.firstWindow();
-    page.on("dialog", (dialog) => void dialog.accept());
     await openFolder(page, app, repo);
     await page.getByRole("tab", { name: "Git", exact: true }).click();
 
@@ -351,6 +358,7 @@ test("M39：重命名条目与已暂存差异", async () => {
       .filter({ hasText: "old.md" })
       .getByRole("button", { name: "放弃修改", exact: true })
       .click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确定", exact: true }).click();
     await expect(page.locator(".git-change-row").filter({ hasText: "old.md" })).toHaveCount(0, {
       timeout: 20_000,
     });
@@ -361,6 +369,7 @@ test("M39：重命名条目与已暂存差异", async () => {
       .filter({ hasText: "new.md" })
       .getByRole("button", { name: "放弃修改", exact: true })
       .click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确定", exact: true }).click();
     await expect(page.locator(".git-clean")).toHaveText("工作区没有变更", { timeout: 20_000 });
     expect(await git(repo, ["status", "--porcelain"])).toBe("");
     await expect(fs.access(newPath)).rejects.toThrow();
@@ -393,7 +402,6 @@ test("M39：放弃重命名条目", async () => {
   });
   try {
     const page = await app.firstWindow();
-    page.on("dialog", (dialog) => void dialog.accept());
     await openFolder(page, app, repo);
     await page.getByRole("tab", { name: "Git", exact: true }).click();
 
@@ -404,6 +412,7 @@ test("M39：放弃重命名条目", async () => {
       .filter({ hasText: "old.md → new.md" });
     await expect(unstagedRow).toHaveCount(1, { timeout: 20_000 });
     await unstagedRow.getByRole("button", { name: "放弃修改", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确定", exact: true }).click();
 
     await expect(page.locator(".git-clean")).toHaveText("工作区没有变更", { timeout: 20_000 });
     expect(await git(repo, ["status", "--porcelain"])).toBe("");
@@ -832,20 +841,22 @@ test("M39：对比视图改动标记与滚动联动", async () => {
     await expect(oldSpacers.nth(1)).toHaveText("+2 行");
     await expect(page.locator(".git-source-new .cm-diff-spacer.delete")).toHaveText("−1 行");
 
-    // 两栏占位后，同一行文本在左右应处于同一水平位置。
-    const delta = await page.evaluate(() => {
-      const find = (selector: string, text: string): DOMRect | null => {
-        for (const line of document.querySelectorAll<HTMLElement>(`${selector} .cm-line`)) {
-          if (line.textContent?.trim() === text) return line.getBoundingClientRect();
-        }
-        return null;
-      };
-      const left = find(".git-source-old", "第 12 行内容");
-      const right = find(".git-source-new", "第 12 行内容");
-      return left && right ? Math.abs(left.top - right.top) : -1;
-    });
-    expect(delta).toBeGreaterThanOrEqual(0);
-    expect(delta).toBeLessThan(2);
+    // Wait for CodeMirror to finish measuring both diff panes before comparing line positions.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const find = (selector: string, text: string): DOMRect | null => {
+            for (const line of document.querySelectorAll<HTMLElement>(`${selector} .cm-line`)) {
+              if (line.textContent?.trim() === text) return line.getBoundingClientRect();
+            }
+            return null;
+          };
+          const left = find(".git-source-old", "第 12 行内容");
+          const right = find(".git-source-new", "第 12 行内容");
+          return left && right ? Math.abs(left.top - right.top) : Number.POSITIVE_INFINITY;
+        }),
+      )
+      .toBeLessThan(2);
 
     /** 读取左右两栏的滚动比例。 */
     const ratios = (): Promise<{ old: number; next: number }> =>
@@ -913,7 +924,7 @@ test("M39：对比视图改动标记与滚动联动", async () => {
       .toBeLessThan(2);
 
     // 折叠未改动后占位行仍然存在（此时内容变短，不再验证滚动）。
-    await page.locator(".git-diff-view").selectOption("collapse");
+    await selectThemedOption(page.locator(".git-diff-view"), "collapse");
     await expect(oldSpacers).toHaveCount(2);
     await expect(page.locator(".git-source-new .cm-diff-spacer.delete")).toHaveCount(1);
   } finally {

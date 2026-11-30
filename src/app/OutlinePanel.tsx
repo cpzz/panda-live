@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } f
 import type { OutlineItem, OutlineSymbol } from "../formats/outline";
 import { t } from "../i18n";
 import { Icon, OutlineSymbolIcon } from "./icons";
+import { ThemedSelect } from "./ThemedSelect";
 
 /** 侧栏大纲面板：按语法类型分组、分类可折叠、点击跳转。见 doc/design.md §15.1。 */
 export function OutlinePanel({
@@ -123,16 +124,13 @@ export function OutlinePanel({
     <section className="outline-panel" aria-label={t("文档大纲")} onKeyDown={moveSelection}>
       {groups && (
         <div className="outline-toolbar">
-          <select
+          <ThemedSelect
             className="outline-group-select"
             aria-label={t("定位分类")}
             title={groups.map(([symbol]) => t(symbol)).join("\n")}
-            defaultValue=""
-            onChange={(event) => {
-              const symbol = event.currentTarget.value as OutlineSymbol;
-              // 复位为占位项，便于重复定位同一个分类。
-              event.currentTarget.value = "";
-              if (symbol) locateGroup(symbol);
+            value=""
+            onChange={(value) => {
+              if (value) locateGroup(value as OutlineSymbol);
             }}
           >
             <option value="">{`${t("分类")} (${groups.length})`}</option>
@@ -141,7 +139,7 @@ export function OutlinePanel({
                 {`${t(symbol)} (${list.length})`}
               </option>
             ))}
-          </select>
+          </ThemedSelect>
         </div>
       )}
       {items.length > 0 ? (

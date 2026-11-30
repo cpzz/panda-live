@@ -2,6 +2,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -78,7 +79,7 @@ test("M38：WYSIWYG 格式工具栏与斜杠命令", async () => {
 
     // P3：段落样式下拉把当前段转为标题 2。
     await paragraph.click();
-    await page.locator(".block-toolbar-select").selectOption("h2");
+    await selectThemedOption(page.getByRole("combobox", { name: "段落样式" }), "h2");
     await expect(editor.locator("h2")).toHaveCount(1);
 
     // P3：列表与引用再次点击同一按钮可取消，恢复段落。
@@ -168,16 +169,16 @@ test("M38：WYSIWYG 格式工具栏与斜杠命令", async () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("```js");
     await page.keyboard.press("Enter");
-    const langSelect = editor.locator(".code-lang-select").first();
-    await expect(langSelect).toHaveValue("js");
+    const langSelect = editor.getByRole("combobox", { name: "代码语言" }).first();
+    await expect(langSelect).toHaveAttribute("data-value", "js");
     // 光标在代码块内时，段落样式下拉显示「代码块」而不是「正文」。
-    await expect(page.locator(".block-toolbar-select")).toHaveValue("code_block");
+    await expect(page.getByRole("combobox", { name: "段落样式" })).toHaveAttribute("data-value", "code_block");
     await page.keyboard.type("const a = 1");
     await page.keyboard.press("Home");
     await page.keyboard.press("Tab");
     await expect(editor.locator(".code-block-content").last()).toHaveText(/^ {2}const a = 1/);
-    await langSelect.selectOption("python");
-    await expect(langSelect).toHaveValue("python");
+    await selectThemedOption(langSelect, "python");
+    await expect(langSelect).toHaveAttribute("data-value", "python");
     await expect(editor.locator('.code-block-node[data-language="python"]')).toHaveCount(1);
     // 失焦后代码块叠加 Shiki 高亮层（预览与 WYSIWYG 共用高亮器）。
     await editor.locator("h1").click();

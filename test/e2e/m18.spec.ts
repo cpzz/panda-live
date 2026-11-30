@@ -2,6 +2,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { selectThemedOption } from "./select";
 
 const CWD = path.resolve(".");
 
@@ -40,13 +41,13 @@ test("M18：预览代码高亮背景随主题切换", async () => {
 
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "设置" });
-    await dialog.getByRole("combobox").first().selectOption("dark");
+    await selectThemedOption(dialog.getByRole("combobox").first(), "dark");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect.poll(backgroundSum, { timeout: 20_000 }).toBeLessThan(260);
 
     // 保存不关闭窗口：同一对话框内切回浅色。
-    await dialog.getByRole("combobox").first().selectOption("light");
+    await selectThemedOption(dialog.getByRole("combobox").first(), "light");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect.poll(backgroundSum, { timeout: 20_000 }).toBeGreaterThan(700);

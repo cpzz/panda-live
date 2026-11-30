@@ -12,8 +12,10 @@ import type { FileRef } from "../shared/ipc";
 import { t } from "../i18n";
 import type { WorkspaceNode, WorkspaceStore } from "../services/workspace-store";
 import { copyText } from "../utils/clipboard";
+import { confirmDialog } from "../services/confirm-dialog";
 import { relativeToRoot } from "../utils/paths";
 import { Icon, fileIconForPath, type IconName } from "./icons";
+import { ThemedSelect } from "./ThemedSelect";
 
 interface WorkspacePanelProps {
   store: WorkspaceStore;
@@ -189,12 +191,12 @@ function NodeRow({
     });
   };
 
-  const remove = (): void => {
+  const remove = async (): Promise<void> => {
     const message =
       node.kind === "dir"
         ? t("确定删除文件夹“{0}”及其全部内容吗？", node.name)
         : t("确定删除文件“{0}”吗？", node.name);
-    if (!window.confirm(message)) return;
+    if (!(await confirmDialog(message, { danger: true }))) return;
     void store.deleteNode(node.path, node.kind === "dir").then((ok) => {
       if (ok) onDeleted(node.path, node.kind === "dir");
     });
@@ -223,7 +225,7 @@ function NodeRow({
             action: () => void store.reveal(node.path),
           },
           ...copyPathEntries(node.path, rootPath, onNotice),
-          { type: "item", label: t("删除"), icon: "trash", action: remove },
+          { type: "item", label: t("删除"), icon: "trash", action: () => void remove() },
         ]
       : [
           { type: "item", label: t("重命名"), icon: "pencil", action: rename },
@@ -234,7 +236,7 @@ function NodeRow({
             action: () => void store.reveal(node.path),
           },
           ...copyPathEntries(node.path, rootPath, onNotice),
-          { type: "item", label: t("删除"), icon: "trash", action: remove },
+          { type: "item", label: t("删除"), icon: "trash", action: () => void remove() },
         ];
 
   const active = node.kind === "file" && activePath !== null && node.path === activePath;
@@ -622,7 +624,7 @@ export function WorkspacePanel({
         {tab === "files" ? (
           <div className="sidebar-panel" ref={filesRef}>
             <div className="files-toolbar">
-              <select
+              <ThemedSelect
                 className="files-folder-select"
                 aria-label={t("定位文件夹")}
                 title={
@@ -630,12 +632,9 @@ export function WorkspacePanel({
                     ? t("未打开文件夹")
                     : state.roots.map((entry) => entry.root.path).join("\n")
                 }
-                defaultValue=""
+                value=""
                 disabled={state.roots.length === 0}
-                onChange={(event) => {
-                  const rootPath = event.target.value;
-                  // 复位为占位项，便于重复选择同一个文件夹。
-                  event.currentTarget.value = "";
+                onChange={(rootPath) => {
                   if (rootPath) locateRoot(rootPath);
                 }}
               >
@@ -645,7 +644,7 @@ export function WorkspacePanel({
                     {entry.root.name}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
               <button
                 type="button"
                 className="icon-button"

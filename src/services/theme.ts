@@ -1,9 +1,12 @@
-/** 应用主题解析：显式设置优先，否则跟随系统。 */
+import { isGlassTheme, themeUsesDarkColors } from "../shared/settings";
+
+/** 内容渲染主题：渐变磨砂按各自色板映射为浅色或深色代码/图表/PDF 配色。 */
 export type AppTheme = "light" | "dark";
 
 export function resolveTheme(): AppTheme {
   const explicit = document.documentElement.dataset["theme"];
   if (explicit === "light" || explicit === "dark") return explicit;
+  if (explicit && isGlassTheme(explicit)) return themeUsesDarkColors(explicit) ? "dark" : "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 

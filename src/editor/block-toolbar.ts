@@ -7,6 +7,7 @@ import type { EditorView } from "prosemirror-view";
 import { isMarkActive } from "./marks";
 import { markdownSchema } from "./schema";
 import { TOOLBAR_ICONS, toolbarIconSvg } from "./toolbar-icons";
+import { upgradeNativeSelect, type NativeThemedSelect } from "./themed-select";
 import { t } from "../i18n";
 
 export interface BlockAction {
@@ -272,6 +273,7 @@ export function createBlockActions(onImage: () => void, onUnsupported?: () => vo
 export class BlockToolbar {
   readonly dom: HTMLDivElement;
   private readonly select: HTMLSelectElement;
+  private readonly themedSelect: NativeThemedSelect;
   private readonly markEntries: Array<{ button: HTMLButtonElement; mark: "strong" | "em" | "code" | "strikethrough" }> = [];
   private readonly actionEntries: Array<{ button: HTMLButtonElement; isActive?: (state: EditorState) => boolean }> = [];
   private readonly linkButton: HTMLButtonElement;
@@ -324,6 +326,7 @@ export class BlockToolbar {
       this.update();
     });
     styleGroup.append(this.select);
+    this.themedSelect = upgradeNativeSelect(this.select);
 
     // 行内格式
     const inlineGroup = this.addGroup();
@@ -464,6 +467,7 @@ export class BlockToolbar {
           ? "code_block"
           : "paragraph";
     this.select.disabled = disabled;
+    this.themedSelect.refresh();
 
     for (const { button, mark } of this.markEntries) {
       button.disabled = disabled;

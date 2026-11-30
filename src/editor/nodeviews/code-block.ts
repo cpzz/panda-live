@@ -3,6 +3,7 @@ import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view"
 import { t } from "../../i18n";
 import { highlightCodeToHtml } from "../../render/code-highlight";
 import { onThemeChange, resolveTheme, type AppTheme } from "../../services/theme";
+import { upgradeNativeSelect, type NativeThemedSelect } from "../themed-select";
 
 /**
  * 语言下拉的可选值；空字符串表示纯文本。
@@ -60,6 +61,7 @@ export class CodeBlockNodeView implements NodeView {
   private highlightKey = "";
   private highlightSeq = 0;
   private readonly stopTheme: () => void;
+  private readonly themedSelect: NativeThemedSelect;
 
   constructor(
     node: PMNode,
@@ -97,6 +99,7 @@ export class CodeBlockNodeView implements NodeView {
       this.view.focus();
     });
     this.header.append(this.select);
+    this.themedSelect = upgradeNativeSelect(this.select);
     this.dom.append(this.header);
 
     const body = document.createElement("div");
@@ -150,6 +153,7 @@ export class CodeBlockNodeView implements NodeView {
     // 让进行中的异步高亮结果失效。
     this.highlightSeq += 1;
     this.stopTheme();
+    this.themedSelect.destroy();
   }
 
   /** 语言选择器由原生控件处理，不交给 ProseMirror；正文区域仍走默认点击定位。 */
@@ -171,6 +175,7 @@ export class CodeBlockNodeView implements NodeView {
       this.select.append(option);
     }
     this.select.value = language;
+    this.themedSelect.refresh();
     this.dom.dataset["language"] = language;
   }
 

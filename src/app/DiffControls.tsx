@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DiffViewMode } from "../shared/diff";
 import { t } from "../i18n";
 import { Icon } from "./icons";
+import { ThemedSelect } from "./ThemedSelect";
 import type { DiffViewState } from "./useDocumentDiff";
 
 export interface DiffListItem {
@@ -179,20 +180,20 @@ export function DiffControls({
                   : t("共 {0} 处", items.length)}
               </span>
               {modeAvailable ? (
-                <select
+                <ThemedSelect
                   className="diff-mode-select"
                   aria-label={t("差异视图粒度")}
                   title={t("差异视图粒度")}
                   value={mode}
-                  onChange={(event) => {
-                    onModeChange(event.target.value as DiffViewMode);
+                  onChange={(value) => {
+                    onModeChange(value as DiffViewMode);
                     setListOpen(false);
                   }}
                 >
                   <option value="full">{t("全文显示")}</option>
                   <option value="collapse">{t("折叠未改动")}</option>
                   <option value="fragments">{t("仅改动片段")}</option>
-                </select>
+                </ThemedSelect>
               ) : (
                 <span
                   className="statusbar-meta"

@@ -8,6 +8,52 @@ export type SaveEol = "preserve" | "lf" | "crlf";
 /** 界面语言：中文、英文，或跟随系统。 */
 export type LanguagePreference = "system" | "zh" | "en";
 
+export const GLASS_THEMES = [
+  "glass",
+  "glass-light-blue",
+  "glass-forest",
+  "glass-mint",
+  "glass-amber",
+  "glass-wheat",
+  "glass-red",
+  "glass-pink",
+] as const;
+
+export type GlassTheme = (typeof GLASS_THEMES)[number];
+export type ThemePreference = "light" | "dark" | GlassTheme;
+
+export const GLASS_THEME_LABELS: Record<GlassTheme, string> = {
+  glass: "深海蓝",
+  "glass-light-blue": "浅蓝晨雾",
+  "glass-forest": "森林深绿",
+  "glass-mint": "薄荷浅绿",
+  "glass-amber": "深琥珀",
+  "glass-wheat": "浅麦黄",
+  "glass-red": "绯红",
+  "glass-pink": "樱粉",
+};
+
+export const GLASS_TOOLBAR_COLORS: Record<GlassTheme, string> = {
+  glass: "#111827",
+  "glass-light-blue": "#edf5ff",
+  "glass-forest": "#0d211a",
+  "glass-mint": "#edf9f4",
+  "glass-amber": "#241a0d",
+  "glass-wheat": "#fdf8eb",
+  "glass-red": "#2a1016",
+  "glass-pink": "#2a1226",
+};
+
+const LIGHT_GLASS_THEMES: readonly GlassTheme[] = ["glass-light-blue", "glass-mint", "glass-wheat"];
+
+export function isGlassTheme(value: string): value is GlassTheme {
+  return (GLASS_THEMES as readonly string[]).includes(value);
+}
+
+export function themeUsesDarkColors(theme: ThemePreference): boolean {
+  return theme === "dark" || (isGlassTheme(theme) && !LIGHT_GLASS_THEMES.includes(theme));
+}
+
 /** 拉取策略：遵循 Git 配置（git pull），或改用变基（git pull --rebase）。 */
 export type GitPullStrategy = "config" | "rebase";
 
@@ -17,7 +63,7 @@ export type GitAutoRefresh = "off" | "focus" | "60s" | "300s";
 export interface Settings {
   schemaVersion: number;
   appearance: {
-    theme: "system" | "light" | "dark";
+    theme: ThemePreference;
     /** 编辑器正文字号（px） */
     fontSize: number;
     /**
@@ -90,7 +136,7 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
-  appearance: { theme: "system", fontSize: 15, diagramFitWidth: true, language: "zh" },
+  appearance: { theme: "light", fontSize: 15, diagramFitWidth: true, language: "zh" },
   editor: {
     autoSave: true,
     tabSize: 2,
@@ -158,7 +204,7 @@ export function mergeSettings(raw: unknown): Settings {
       delete rest.lineWidthUnit;
       return {
         ...rest,
-        theme: pickEnum(appearance.theme, ["system", "light", "dark"] as const, "system"),
+        theme: pickEnum(appearance.theme, ["light", "dark", ...GLASS_THEMES] as const, "light"),
         fontSize: pickNumber(appearance.fontSize, DEFAULT_SETTINGS.appearance.fontSize, 12, 28),
         diagramFitWidth:
           typeof appearance.diagramFitWidth === "boolean"

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { Settings } from "../shared/settings";
+import { GLASS_THEMES, GLASS_THEME_LABELS, type Settings } from "../shared/settings";
 import type { AppInfo } from "../shared/ipc";
 import { t } from "../i18n";
 import { ExtensionSettings } from "./ExtensionSettings";
+import { ThemedSelect } from "./ThemedSelect";
 import { useFocusTrap } from "./useFocusTrap";
 import { Icon } from "./icons";
 
@@ -131,25 +132,31 @@ export function SettingsDialog({
                 <h3 className="settings-pane-title">{t("外观")}</h3>
                 <label className="settings-row">
                   <span>{t("主题")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.appearance.theme}
-                    onChange={(event) => patch("appearance", { theme: event.target.value })}
+                    onChange={(value) => patch("appearance", { theme: value })}
                   >
-                    <option value="system">{t("跟随系统")}</option>
-                    <option value="light">{t("浅色")}</option>
-                    <option value="dark">{t("深色")}</option>
-                  </select>
+                    <optgroup label={t("基础主题")}>
+                      <option value="light">{t("浅色")}</option>
+                      <option value="dark">{t("深色")}</option>
+                    </optgroup>
+                    <optgroup label={t("渐变磨砂")}>
+                      {GLASS_THEMES.map((theme) => (
+                        <option key={theme} value={theme}>{t(GLASS_THEME_LABELS[theme])}</option>
+                      ))}
+                    </optgroup>
+                  </ThemedSelect>
                 </label>
                 <label className="settings-row">
                   <span>{t("界面语言")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.appearance.language}
-                    onChange={(event) => patch("appearance", { language: event.target.value })}
+                    onChange={(value) => patch("appearance", { language: value })}
                   >
                     <option value="zh">{t("中文")}</option>
                     <option value="en">English</option>
                     <option value="system">{t("跟随系统")}</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <label className="settings-row">
                   <span>{t("字号（px）")}</span>
@@ -228,14 +235,14 @@ export function SettingsDialog({
                 </p>
                 <label className="settings-row">
                   <span>{t("保存换行符")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.editor.eol}
-                    onChange={(event) => patch("editor", { eol: event.target.value })}
+                    onChange={(value) => patch("editor", { eol: value })}
                   >
                     <option value="preserve">{t("沿用文件")}</option>
                     <option value="lf">LF</option>
                     <option value="crlf">CRLF</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
               </>
             )}
@@ -339,14 +346,14 @@ export function SettingsDialog({
                 </label>
                 <label className="settings-row">
                   <span>{t("默认对比基线")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.diff.defaultBase}
-                    onChange={(event) => patch("diff", { defaultBase: event.target.value })}
+                    onChange={(value) => patch("diff", { defaultBase: value })}
                   >
                     <option value="head">HEAD</option>
                     <option value="index">{t("暂存区")}</option>
                     <option value="lastSave">{t("上次保存")}</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <p className="settings-note">
                   {t("仅影响新打开的文档；已打开文档保留各自的对比选择。")}
@@ -371,13 +378,13 @@ export function SettingsDialog({
                 </p>
                 <label className="settings-row">
                   <span>{t("拉取方式")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.git.pullStrategy}
-                    onChange={(event) => patch("git", { pullStrategy: event.target.value })}
+                    onChange={(value) => patch("git", { pullStrategy: value })}
                   >
                     <option value="config">{t("遵循 Git 配置")}</option>
                     <option value="rebase">{t("变基")}</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <p className="settings-note">
                   {t("拉取确认窗口默认按此方式执行，也可在窗口内临时更改。变基方式执行")}{" "}
@@ -403,28 +410,28 @@ export function SettingsDialog({
                 </p>
                 <label className="settings-row">
                   <span>{t("自动刷新仓库状态")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.git.autoRefresh}
-                    onChange={(event) => patch("git", { autoRefresh: event.target.value })}
+                    onChange={(value) => patch("git", { autoRefresh: value })}
                   >
                     <option value="off">{t("不自动刷新")}</option>
                     <option value="focus">{t("窗口聚焦时")}</option>
                     <option value="60s">{t("每 60 秒")}</option>
                     <option value="300s">{t("每 5 分钟")}</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <label className="settings-row">
                   <span>{t("提交历史每页条数")}</span>
-                  <select
+                  <ThemedSelect
                     value={String(draft.git.historyPageSize)}
-                    onChange={(event) =>
-                      patch("git", { historyPageSize: Number(event.target.value) })
+                    onChange={(value) =>
+                      patch("git", { historyPageSize: Number(value) })
                     }
                   >
                     <option value="50">50</option>
                     <option value="100">100</option>
                     <option value="200">200</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
               </>
             )}
@@ -436,15 +443,15 @@ export function SettingsDialog({
                 <h3 className="settings-pane-title">{t("隐私")}</h3>
                 <label className="settings-row">
                   <span>{t("日志级别")}</span>
-                  <select
+                  <ThemedSelect
                     value={draft.privacy.logLevel}
-                    onChange={(event) => patch("privacy", { logLevel: event.target.value })}
+                    onChange={(value) => patch("privacy", { logLevel: value })}
                   >
                     <option value="error">error</option>
                     <option value="warn">warn</option>
                     <option value="info">info</option>
                     <option value="debug">debug</option>
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <p className="settings-note">{t("草稿与缓存仅写入应用数据目录，不会上传。")}</p>
               </>

@@ -25,7 +25,7 @@ import { APP_OPEN_PATH_CHANNEL, FS_CHANGED_CHANNEL } from "../src/shared/events"
 import { resolveLocale, setLocale, t } from "../src/i18n";
 import type { SessionState } from "../src/shared/ipc";
 import { MENU_COMMAND_CHANNEL, type MenuCommand } from "../src/shared/menu";
-import type { Settings } from "../src/shared/settings";
+import { GLASS_TOOLBAR_COLORS, isGlassTheme, themeUsesDarkColors, type Settings } from "../src/shared/settings";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
@@ -135,11 +135,16 @@ function applyLanguage(settingsValue: Settings): void {
  */
 let syncedTitlebarColor: string | null = null;
 
+function applyNativeTheme(settingsValue: Settings): void {
+  nativeTheme.themeSource = themeUsesDarkColors(settingsValue.appearance.theme) ? "dark" : "light";
+}
+
 function titlebarOverlayColors(): { color: string; symbolColor: string; height: number } {
   const theme = settings?.get().appearance.theme;
-  const dark = theme === "dark" || (theme !== "light" && nativeTheme.shouldUseDarkColors);
+  const dark = theme ? themeUsesDarkColors(theme) : nativeTheme.shouldUseDarkColors;
+  const glassColor = theme && isGlassTheme(theme) ? GLASS_TOOLBAR_COLORS[theme] : null;
   return {
-    color: syncedTitlebarColor ?? (dark ? "#252526" : "#f8f8f8"),
+    color: syncedTitlebarColor ?? glassColor ?? (dark ? "#252526" : "#f8f8f8"),
     symbolColor: dark ? "#d4d4d4" : "#24292f",
     height: 40,
   };
@@ -172,7 +177,7 @@ function createWindow(bounds?: SessionState["window"]): void {
       ? { titleBarStyle: "hiddenInset" as const }
       : { titleBarStyle: "hidden" as const, titleBarOverlay: titlebarOverlayColors() }),
     autoHideMenuBar: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#17181a" : "#f6f7f8",
+    backgroundColor: settings ? (themeUsesDarkColors(settings.get().appearance.theme) ? "#17181a" : "#f6f7f8") : "#f6f7f8",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -236,6 +241,7 @@ async function bootstrap(): Promise<void> {
   });
   workspaces = workspaceService;
   await settings.load();
+  applyNativeTheme(settings.get());
   applyLanguage(settings.get());
 
   const appRoot = path.join(__dirname, "..");
@@ -274,6 +280,7 @@ async function bootstrap(): Promise<void> {
     session,
     drafts,
     onSettingsChanged: (next) => {
+      applyNativeTheme(next);
       applyLanguage(next);
       applyTitlebarOverlay();
     },

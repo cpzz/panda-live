@@ -1,0 +1,759 @@
+:root[data-theme^="glass"] {
+  color-scheme: dark;
+
+  --bg: #080d1a;
+  --chrome-bg: #111827;
+  --toolbar-bg: #111827;
+  --sidebar-bg: #111827;
+  --tab-bg: #0d1424;
+  --surface: #0f172a;
+  --surface-muted: #162036;
+  --surface-hover: #1e2b45;
+  --fg: #e6edf7;
+  --muted: #9aa8bf;
+  --border: rgba(148, 163, 184, 0.18);
+  --border-strong: rgba(148, 163, 184, 0.32);
+  --accent: #38bdf8;
+  --accent-strong: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-fg: #04111f;
+  --danger: #fb7185;
+  --danger-fg: #2b0a12;
+
+  --statusbar-bg: #0a1020;
+  --statusbar-fg: var(--fg);
+  --statusbar-muted: var(--muted);
+
+  --warning-bg: #2b2317;
+  --warning-border: #6b5730;
+  --warning-fg: #d29922;
+  --error-bg: #2e2020;
+  --error-border: #6a3a37;
+  --info-bg: #1b2733;
+  --info-border: #35506a;
+
+  --code-bg: #111827;
+  --tooltip-bg: #1e293b;
+  --tooltip-fg: #f8fafc;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-ctl: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --focus-ring: rgba(56, 189, 248, 0.5);
+
+  --editor-bg: #0f172a;
+  --editor-fg: #e6edf7;
+  --editor-gutter-bg: #0f172a;
+  --editor-gutter-fg: #64748b;
+  --editor-active-line: rgba(56, 189, 248, 0.07);
+  --editor-selection: rgba(56, 189, 248, 0.22);
+  --search-match: rgba(240, 195, 109, 0.28);
+  --search-match-active: rgba(240, 195, 109, 0.52);
+
+  --cm-heading: #7dd3fc;
+  --cm-strong: #f1f5f9;
+  --cm-link: #38bdf8;
+  --cm-code: #fda4af;
+  --cm-keyword: #c4b5fd;
+  --cm-muted: #94a3b8;
+  --cm-punct: #a5b4fc;
+  --cm-string: #86efac;
+  --cm-number: #fbbf24;
+  --cm-type: #5eead4;
+  --cm-tag: #fb7185;
+  --cm-attr: #93c5fd;
+  --cm-ini-section: #ffffff;
+
+  --diff-add-bg: rgba(63, 185, 80, 0.18);
+  --diff-add-border: #3fb950;
+  --diff-del-bg: rgba(248, 81, 73, 0.16);
+  --diff-del-border: #f85149;
+  --diff-change-bg: rgba(210, 153, 34, 0.14);
+  --diff-change-border: #d29922;
+  --diff-add-fg: #56d364;
+  --diff-del-fg: #f85149;
+
+  --glass-bg: rgba(15, 23, 42, 0.66);
+  --glass-bg-strong: rgba(15, 23, 42, 0.9);
+  --glass-bg-soft: rgba(15, 23, 42, 0.5);
+  --glass-field: rgba(2, 6, 23, 0.58);
+  --glass-hover: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.2);
+  --glass-highlight: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 18px 50px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --glass-shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --glass-blur: 24px;
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --elev-2: 0 2px 8px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --elev-3: 0 4px 12px rgba(0, 0, 0, 0.58), 0 24px 64px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --surface-hi: rgba(255, 255, 255, 0.06);
+  --surface-line: rgba(255, 255, 255, 0.08);
+  --field-inset: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ambient-1: rgba(34, 211, 238, 0.24);
+  --ambient-2: rgba(59, 130, 246, 0.28);
+  --ambient-3: rgba(168, 85, 247, 0.24);
+}
+
+:root:is([data-theme="glass-light-blue"], [data-theme="glass-mint"], [data-theme="glass-wheat"]) {
+  color-scheme: light;
+
+  --surface: #f8fafc;
+  --surface-muted: #eef2f7;
+  --surface-hover: #e2e8f0;
+  --fg: #1f2937;
+  --muted: #64748b;
+  --border: rgba(100, 116, 139, 0.22);
+  --border-strong: rgba(100, 116, 139, 0.36);
+  --accent-fg: #04111f;
+  --statusbar-fg: var(--fg);
+  --statusbar-muted: var(--muted);
+  --statusbar-bg: #e8eef6;
+
+  --warning-bg: #fff7e6;
+  --warning-border: #f0c36d;
+  --warning-fg: #8a6d3b;
+  --error-bg: #fdeceb;
+  --error-border: #e8a29c;
+  --info-bg: #eaf3ff;
+  --info-border: #a9c8ea;
+
+  --code-bg: #f1f5f9;
+  --tooltip-bg: #323232;
+  --tooltip-fg: #ffffff;
+  --shadow: 0 18px 50px rgba(31, 41, 55, 0.16), 0 2px 8px rgba(31, 41, 55, 0.08);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.1);
+  --shadow-ctl: 0 1px 2px rgba(16, 24, 40, 0.06);
+
+  --editor-bg: #f8fafc;
+  --editor-fg: #1f2937;
+  --editor-gutter-bg: #f8fafc;
+  --editor-gutter-fg: #94a3b8;
+  --search-match: rgba(240, 195, 109, 0.32);
+  --search-match-active: rgba(240, 195, 109, 0.58);
+
+  --cm-heading: #1d4ed8;
+  --cm-strong: #1f2937;
+  --cm-link: #0284c7;
+  --cm-code: #b45309;
+  --cm-keyword: #7e22ce;
+  --cm-muted: #64748b;
+  --cm-punct: #475569;
+  --cm-string: #15803d;
+  --cm-number: #a16207;
+  --cm-type: #0f766e;
+  --cm-tag: #be123c;
+  --cm-attr: #1d4ed8;
+  --cm-ini-section: #0f172a;
+
+  --diff-add-bg: rgba(46, 160, 67, 0.15);
+  --diff-add-border: #2ea043;
+  --diff-del-bg: rgba(207, 34, 46, 0.12);
+  --diff-del-border: #cf222e;
+  --diff-change-bg: rgba(191, 135, 0, 0.1);
+  --diff-change-border: #bf8700;
+  --diff-add-fg: #1a7f37;
+  --diff-del-fg: #cf222e;
+
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-strong: rgba(255, 255, 255, 0.9);
+  --glass-bg-soft: rgba(255, 255, 255, 0.46);
+  --glass-field: rgba(255, 255, 255, 0.72);
+  --glass-hover: rgba(255, 255, 255, 0.5);
+  --glass-border: rgba(255, 255, 255, 0.82);
+  --glass-border-strong: rgba(255, 255, 255, 0.96);
+  --glass-highlight: rgba(255, 255, 255, 0.55);
+  --glass-shadow: 0 18px 50px rgba(31, 41, 55, 0.16), 0 2px 8px rgba(31, 41, 55, 0.08);
+  --glass-shadow-soft: 0 8px 24px rgba(31, 41, 55, 0.1);
+  --glass-blur: 22px;
+  --elev-1: 0 1px 2px rgba(16, 24, 40, 0.1), 0 1px 1px rgba(16, 24, 40, 0.04);
+  --elev-2: 0 2px 8px rgba(16, 24, 40, 0.12), 0 12px 28px rgba(16, 24, 40, 0.14);
+  --elev-3: 0 4px 12px rgba(16, 24, 40, 0.16), 0 22px 56px rgba(16, 24, 40, 0.2);
+  --surface-hi: rgba(255, 255, 255, 0.72);
+  --surface-line: rgba(255, 255, 255, 0.72);
+  --field-inset: inset 0 1px 2px rgba(16, 24, 40, 0.06);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e7781' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+:root:is([data-theme="glass-light-blue"], [data-theme="glass-mint"], [data-theme="glass-wheat"])
+  .button.primary:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+:root[data-theme="glass-light-blue"] {
+  --bg: #e7f2ff;
+  --chrome-bg: #f3f8ff;
+  --toolbar-bg: #edf5ff;
+  --sidebar-bg: #edf5ff;
+  --tab-bg: #e3efff;
+  --accent: #0284c7;
+  --accent-strong: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --focus-ring: rgba(2, 132, 199, 0.42);
+  --editor-active-line: rgba(2, 132, 199, 0.06);
+  --editor-selection: rgba(2, 132, 199, 0.16);
+  --ambient-1: rgba(56, 189, 248, 0.22);
+  --ambient-2: rgba(59, 130, 246, 0.18);
+  --ambient-3: rgba(99, 102, 241, 0.12);
+}
+
+:root[data-theme="glass-forest"] {
+  --bg: #071711;
+  --chrome-bg: #0d211a;
+  --toolbar-bg: #0d211a;
+  --sidebar-bg: #0d211a;
+  --tab-bg: #0a1b15;
+  --surface: #0d211a;
+  --surface-muted: #122b22;
+  --surface-hover: #1a3a2d;
+  --fg: #e7f5ec;
+  --muted: #9bb8a8;
+  --accent: #34d399;
+  --accent-strong: #6ee7b7;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --focus-ring: rgba(52, 211, 153, 0.46);
+  --statusbar-bg: #06120d;
+  --editor-bg: #0b1c16;
+  --editor-gutter-bg: #0b1c16;
+  --editor-active-line: rgba(52, 211, 153, 0.07);
+  --editor-selection: rgba(52, 211, 153, 0.2);
+  --cm-heading: #a7f3d0;
+  --cm-link: #6ee7b7;
+  --glass-bg: rgba(6, 28, 20, 0.68);
+  --glass-bg-strong: rgba(6, 28, 20, 0.92);
+  --glass-bg-soft: rgba(6, 28, 20, 0.52);
+  --glass-field: rgba(2, 12, 8, 0.58);
+  --ambient-1: rgba(52, 211, 153, 0.24);
+  --ambient-2: rgba(16, 185, 129, 0.18);
+  --ambient-3: rgba(20, 184, 166, 0.14);
+}
+
+:root[data-theme="glass-mint"] {
+  --bg: #e8f8f1;
+  --chrome-bg: #f2fbf7;
+  --toolbar-bg: #edf9f4;
+  --sidebar-bg: #edf9f4;
+  --tab-bg: #ddf5eb;
+  --accent: #059669;
+  --accent-strong: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.12);
+  --focus-ring: rgba(5, 150, 105, 0.4);
+  --editor-active-line: rgba(5, 150, 105, 0.06);
+  --editor-selection: rgba(5, 150, 105, 0.16);
+  --cm-heading: #047857;
+  --cm-link: #059669;
+  --ambient-1: rgba(52, 211, 153, 0.2);
+  --ambient-2: rgba(16, 185, 129, 0.14);
+  --ambient-3: rgba(45, 212, 191, 0.12);
+}
+
+:root[data-theme="glass-amber"] {
+  --bg: #171006;
+  --chrome-bg: #241a0d;
+  --toolbar-bg: #241a0d;
+  --sidebar-bg: #241a0d;
+  --tab-bg: #1c1409;
+  --surface: #241a0d;
+  --surface-muted: #302311;
+  --surface-hover: #42301a;
+  --fg: #f8efd9;
+  --muted: #b8a88c;
+  --accent: #fbbf24;
+  --accent-strong: #fcd34d;
+  --accent-soft: rgba(251, 191, 36, 0.14);
+  --focus-ring: rgba(251, 191, 36, 0.46);
+  --statusbar-bg: #120c04;
+  --editor-bg: #1b1409;
+  --editor-gutter-bg: #1b1409;
+  --editor-active-line: rgba(251, 191, 36, 0.07);
+  --editor-selection: rgba(251, 191, 36, 0.2);
+  --cm-heading: #fde68a;
+  --cm-link: #fcd34d;
+  --glass-bg: rgba(35, 26, 10, 0.68);
+  --glass-bg-strong: rgba(35, 26, 10, 0.92);
+  --glass-bg-soft: rgba(35, 26, 10, 0.52);
+  --glass-field: rgba(18, 12, 3, 0.58);
+  --ambient-1: rgba(251, 191, 36, 0.24);
+  --ambient-2: rgba(245, 158, 11, 0.18);
+  --ambient-3: rgba(217, 119, 6, 0.14);
+}
+
+:root[data-theme="glass-wheat"] {
+  --bg: #fbf5e7;
+  --chrome-bg: #fefaf0;
+  --toolbar-bg: #fdf8eb;
+  --sidebar-bg: #fdf8eb;
+  --tab-bg: #f8efd9;
+  --accent: #d97706;
+  --accent-strong: #b45309;
+  --accent-soft: rgba(217, 119, 6, 0.12);
+  --focus-ring: rgba(217, 119, 6, 0.4);
+  --editor-active-line: rgba(217, 119, 6, 0.06);
+  --editor-selection: rgba(217, 119, 6, 0.16);
+  --cm-heading: #b45309;
+  --cm-link: #d97706;
+  --ambient-1: rgba(251, 191, 36, 0.2);
+  --ambient-2: rgba(245, 158, 11, 0.14);
+  --ambient-3: rgba(217, 119, 6, 0.1);
+}
+
+:root[data-theme="glass-red"] {
+  --bg: #18080b;
+  --chrome-bg: #2a1016;
+  --toolbar-bg: #2a1016;
+  --sidebar-bg: #2a1016;
+  --tab-bg: #220c11;
+  --surface: #2a1016;
+  --surface-muted: #351820;
+  --surface-hover: #47222b;
+  --fg: #fbe8eb;
+  --muted: #bfa0a7;
+  --accent: #fb7185;
+  --accent-strong: #fda4af;
+  --accent-soft: rgba(251, 113, 133, 0.14);
+  --focus-ring: rgba(251, 113, 133, 0.46);
+  --statusbar-bg: #130507;
+  --editor-bg: #210c11;
+  --editor-gutter-bg: #210c11;
+  --editor-active-line: rgba(251, 113, 133, 0.07);
+  --editor-selection: rgba(251, 113, 133, 0.2);
+  --cm-heading: #fecdd3;
+  --cm-link: #fda4af;
+  --glass-bg: rgba(42, 16, 22, 0.68);
+  --glass-bg-strong: rgba(42, 16, 22, 0.92);
+  --glass-bg-soft: rgba(42, 16, 22, 0.52);
+  --glass-field: rgba(20, 5, 8, 0.58);
+  --ambient-1: rgba(251, 113, 133, 0.24);
+  --ambient-2: rgba(239, 68, 68, 0.18);
+  --ambient-3: rgba(190, 24, 93, 0.16);
+}
+
+:root[data-theme="glass-pink"] {
+  --bg: #170914;
+  --chrome-bg: #2a1226;
+  --toolbar-bg: #2a1226;
+  --sidebar-bg: #2a1226;
+  --tab-bg: #220e1f;
+  --surface: #2a1226;
+  --surface-muted: #351a30;
+  --surface-hover: #47243f;
+  --fg: #f9e8f3;
+  --muted: #bfa0b3;
+  --accent: #f472b6;
+  --accent-strong: #f9a8d4;
+  --accent-soft: rgba(244, 114, 182, 0.14);
+  --focus-ring: rgba(244, 114, 182, 0.46);
+  --statusbar-bg: #120611;
+  --editor-bg: #210e1d;
+  --editor-gutter-bg: #210e1d;
+  --editor-active-line: rgba(244, 114, 182, 0.07);
+  --editor-selection: rgba(244, 114, 182, 0.2);
+  --cm-heading: #fbcfe8;
+  --cm-link: #f9a8d4;
+  --glass-bg: rgba(42, 18, 38, 0.68);
+  --glass-bg-strong: rgba(42, 18, 38, 0.92);
+  --glass-bg-soft: rgba(42, 18, 38, 0.52);
+  --glass-field: rgba(20, 6, 17, 0.58);
+  --ambient-1: rgba(244, 114, 182, 0.24);
+  --ambient-2: rgba(236, 72, 153, 0.18);
+  --ambient-3: rgba(217, 70, 239, 0.16);
+}
+
+:root[data-theme^="glass"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 12% 8%, var(--ambient-1), transparent 34%),
+    radial-gradient(circle at 88% 12%, var(--ambient-2), transparent 32%),
+    radial-gradient(circle at 72% 92%, var(--ambient-3), transparent 36%),
+    linear-gradient(135deg, var(--bg), var(--chrome-bg) 52%, var(--bg));
+  background-attachment: fixed;
+}
+
+:root[data-theme^="glass"] .workspace,
+:root[data-theme^="glass"] .editor-area {
+  background: transparent;
+}
+
+:root[data-theme^="glass"] .pane {
+  background-color: color-mix(in srgb, var(--editor-bg) 86%, transparent);
+  background-image:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--ambient-2) 22%, transparent), transparent 42%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--ambient-3) 18%, transparent), transparent 44%),
+    linear-gradient(180deg, var(--glass-highlight), transparent 28%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root[data-theme^="glass"] .workspace.mode-preview .pane,
+:root[data-theme^="glass"] .wysiwyg-pane,
+:root[data-theme^="glass"] .preview-pane,
+:root[data-theme^="glass"] .pdf-pane,
+:root[data-theme^="glass"] .git-diff-pane,
+:root[data-theme^="glass"] .office-pane {
+  background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+
+:root[data-theme^="glass"] .preview-pane,
+:root[data-theme^="glass"] .wysiwyg-pane {
+  background-image:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--ambient-2) 18%, transparent), transparent 40%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--ambient-3) 16%, transparent), transparent 42%),
+    linear-gradient(180deg, var(--glass-highlight), transparent 32%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+:root[data-theme^="glass"] .wysiwyg-host {
+  background: transparent;
+}
+
+:root[data-theme^="glass"] .editor-host .cm-editor,
+:root[data-theme^="glass"] .editor-host .cm-gutters {
+  background-color: color-mix(in srgb, var(--editor-bg) 92%, transparent);
+}
+
+:root[data-theme^="glass"] .sidebar-tabs,
+:root[data-theme^="glass"] .files-toolbar {
+  background-color: color-mix(in srgb, var(--chrome-bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.08);
+  backdrop-filter: blur(10px) saturate(1.08);
+}
+
+:root[data-theme^="glass"] .tabstrip,
+:root[data-theme^="glass"] .mode-bar {
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 70%);
+  border-color: var(--glass-border);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+}
+
+/* Keep tooltips inside the blurred mode bar above the editor pane. */
+:root[data-theme^="glass"] .mode-bar {
+  position: relative;
+  z-index: 13;
+}
+
+:root[data-theme^="glass"] .toolbar {
+  background: var(--toolbar-bg);
+  border-color: var(--border);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-theme^="glass"] .sidebar,
+:root[data-theme^="glass"] .statusbar {
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 70%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-soft), inset 0 1px 0 var(--glass-highlight);
+}
+
+:root[data-theme^="glass"] .tab-item.active,
+:root[data-theme^="glass"] .sidebar-tab.active {
+  background-color: var(--glass-bg-strong);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    color-mix(in srgb, var(--ambient-3) 14%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+:root[data-theme^="glass"] .mode-button.active {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+:root[data-theme^="glass"] .button:not(.primary):hover:not(:disabled),
+:root[data-theme^="glass"] .icon-button:hover:not(:disabled),
+:root[data-theme^="glass"] .mode-button:hover:not(:disabled):not(.active),
+:root[data-theme^="glass"] .statusbar-button:hover:not(:disabled),
+:root[data-theme^="glass"] .block-toolbar-button:hover:not(:disabled),
+:root[data-theme^="glass"] .tree-action:hover,
+:root[data-theme^="glass"] .find-toggle:hover,
+:root[data-theme^="glass"] .toast-close:hover {
+  background-color: var(--glass-hover);
+}
+
+:root[data-theme^="glass"] .search-input,
+:root[data-theme^="glass"] .settings-row input[type="number"],
+:root[data-theme^="glass"] .settings-row input[type="text"],
+:root[data-theme^="glass"] .settings-row .settings-text,
+:root[data-theme^="glass"] .settings-row .settings-textarea,
+:root[data-theme^="glass"] .settings-row :is(select, .themed-select-trigger),
+:root[data-theme^="glass"] .themed-select-trigger,
+:root[data-theme^="glass"] .native-themed-select-trigger,
+:root[data-theme^="glass"] .input-popover-input,
+:root[data-theme^="glass"] .block-toolbar-select,
+:root[data-theme^="glass"] .files-folder-select,
+:root[data-theme^="glass"] .outline-group-select,
+:root[data-theme^="glass"] .git-branch-input,
+:root[data-theme^="glass"] .git-commit-input,
+:root[data-theme^="glass"] .git-compare-input,
+:root[data-theme^="glass"] .git-remote-input,
+:root[data-theme^="glass"] .diagram-zoom-input,
+:root[data-theme^="glass"] .prompt-input,
+:root[data-theme^="glass"] .goto-input,
+:root[data-theme^="glass"] .diff-mode-select,
+:root[data-theme^="glass"] .git-repo-select,
+:root[data-theme^="glass"] .git-sync-select {
+  background-color: var(--glass-field);
+  border-color: var(--glass-border);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+:root[data-theme^="glass"] .tab-menu,
+:root[data-theme^="glass"] .themed-select-menu,
+:root[data-theme^="glass"] .export-menu,
+:root[data-theme^="glass"] .tree-menu,
+:root[data-theme^="glass"] .git-chip-popover,
+:root[data-theme^="glass"] .notice-popover,
+:root[data-theme^="glass"] .statusbar-popover,
+:root[data-theme^="glass"] .input-popover,
+:root[data-theme^="glass"] .slash-menu,
+:root[data-theme^="glass"] .search-panel,
+:root[data-theme^="glass"] .source-search-panel,
+:root[data-theme^="glass"] .diff-list,
+:root[data-theme^="glass"] .git-branch-menu,
+:root[data-theme^="glass"] .git-compare-picker,
+:root[data-theme^="glass"] .perf-overlay,
+:root[data-theme^="glass"] .toast,
+:root[data-theme^="glass"] .table-toolbar {
+  background-color: var(--glass-bg-strong);
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 42%);
+  border-color: var(--glass-border-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+}
+
+:root[data-theme^="glass"] .modal {
+  background-color: color-mix(in srgb, var(--surface) 96%, transparent);
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 28%);
+  border-color: var(--glass-border-strong);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+
+:root[data-theme^="glass"] .modal-backdrop {
+  background: rgba(10, 12, 14, 0.36);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+}
+
+:root[data-theme^="glass"] .modal-header,
+:root[data-theme^="glass"] .modal-footer {
+  background-color: var(--chrome-bg);
+}
+
+:root[data-theme^="glass"] .button:focus-visible,
+:root[data-theme^="glass"] .icon-button:focus-visible,
+:root[data-theme^="glass"] .mode-button:focus-visible,
+:root[data-theme^="glass"] .statusbar-button:focus-visible,
+:root[data-theme^="glass"] .block-toolbar-button:focus-visible,
+:root[data-theme^="glass"] .tree-action:focus-visible,
+:root[data-theme^="glass"] .find-toggle:focus-visible,
+:root[data-theme^="glass"] .toast-close:focus-visible {
+  box-shadow: var(--focus-halo);
+}
+
+:root[data-theme^="glass"] .search-input:focus,
+:root[data-theme^="glass"] .settings-row input:focus,
+:root[data-theme^="glass"] .settings-row .settings-text:focus,
+:root[data-theme^="glass"] .settings-row .settings-textarea:focus,
+:root[data-theme^="glass"] .settings-row :is(select, .themed-select-trigger):focus,
+:root[data-theme^="glass"] .themed-select-trigger:focus-visible,
+:root[data-theme^="glass"] .native-themed-select-trigger:focus-visible,
+:root[data-theme^="glass"] .input-popover-input:focus,
+:root[data-theme^="glass"] .block-toolbar-select:focus-visible,
+:root[data-theme^="glass"] .files-folder-select:focus-visible,
+:root[data-theme^="glass"] .git-branch-input:focus,
+:root[data-theme^="glass"] .git-commit-input:focus,
+:root[data-theme^="glass"] .git-compare-input:focus,
+:root[data-theme^="glass"] .git-remote-input:focus,
+:root[data-theme^="glass"] .diagram-zoom-input:focus,
+:root[data-theme^="glass"] .prompt-input:focus,
+:root[data-theme^="glass"] .goto-input:focus,
+:root[data-theme^="glass"] .git-sync-select:focus {
+  box-shadow: var(--field-inset), var(--focus-halo);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme^="glass"] .toolbar,
+  :root[data-theme^="glass"] .tabstrip,
+  :root[data-theme^="glass"] .mode-bar,
+  :root[data-theme^="glass"] .sidebar,
+  :root[data-theme^="glass"] .statusbar,
+  :root[data-theme^="glass"] .tab-menu,
+  :root[data-theme^="glass"] .themed-select-menu,
+  :root[data-theme^="glass"] .export-menu,
+  :root[data-theme^="glass"] .tree-menu,
+  :root[data-theme^="glass"] .git-chip-popover,
+  :root[data-theme^="glass"] .notice-popover,
+  :root[data-theme^="glass"] .statusbar-popover,
+  :root[data-theme^="glass"] .input-popover,
+  :root[data-theme^="glass"] .slash-menu,
+  :root[data-theme^="glass"] .search-panel,
+  :root[data-theme^="glass"] .source-search-panel,
+  :root[data-theme^="glass"] .diff-list,
+  :root[data-theme^="glass"] .git-branch-menu,
+  :root[data-theme^="glass"] .git-compare-picker,
+  :root[data-theme^="glass"] .perf-overlay,
+  :root[data-theme^="glass"] .toast,
+  :root[data-theme^="glass"] .table-toolbar,
+  :root[data-theme^="glass"] .modal {
+    background-color: var(--surface);
+  }
+
+  :root[data-theme^="glass"] .sidebar-tabs,
+  :root[data-theme^="glass"] .files-toolbar {
+    background-color: var(--chrome-bg);
+  }
+
+  :root[data-theme^="glass"] .pane,
+  :root[data-theme^="glass"] .workspace.mode-preview .pane,
+  :root[data-theme^="glass"] .wysiwyg-pane,
+  :root[data-theme^="glass"] .preview-pane,
+  :root[data-theme^="glass"] .pdf-pane,
+  :root[data-theme^="glass"] .git-diff-pane,
+  :root[data-theme^="glass"] .office-pane {
+    background-color: var(--surface);
+  }
+
+  :root[data-theme^="glass"] .editor-host .cm-editor,
+  :root[data-theme^="glass"] .editor-host .cm-gutters {
+    background-color: var(--editor-bg);
+  }
+
+  :root[data-theme^="glass"] .modal-backdrop {
+    background: rgba(10, 12, 14, 0.72);
+  }
+
+  :root[data-theme^="glass"] :is(
+    .settings-row input[type="number"],
+    .settings-row input[type="text"],
+    .settings-row .settings-text,
+    .settings-row .settings-textarea,
+    .settings-row select,
+    .search-input,
+    .themed-select-trigger,
+    .native-themed-select-trigger,
+    .input-popover-input,
+    .block-toolbar-select,
+    .files-folder-select,
+    .outline-group-select,
+    .git-branch-input,
+    .git-commit-input,
+    .git-compare-input,
+    .git-remote-input,
+    .diagram-zoom-input,
+    .prompt-input,
+    .goto-input,
+    .diff-mode-select,
+    .git-repo-select,
+    .git-sync-select
+  ) {
+    background-color: var(--surface-muted);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme^="glass"] body {
+    background-image: none;
+  }
+
+  :root[data-theme^="glass"] .pane,
+  :root[data-theme^="glass"] .workspace.mode-preview .pane,
+  :root[data-theme^="glass"] .wysiwyg-pane,
+  :root[data-theme^="glass"] .preview-pane,
+  :root[data-theme^="glass"] .pdf-pane,
+  :root[data-theme^="glass"] .git-diff-pane,
+  :root[data-theme^="glass"] .office-pane {
+    background-color: var(--surface);
+  }
+
+  :root[data-theme^="glass"] .editor-host .cm-editor,
+  :root[data-theme^="glass"] .editor-host .cm-gutters {
+    background-color: var(--editor-bg);
+  }
+
+  :root[data-theme^="glass"] .sidebar-tabs,
+  :root[data-theme^="glass"] .files-toolbar,
+  :root[data-theme^="glass"] .preview-pane,
+  :root[data-theme^="glass"] .wysiwyg-pane {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme^="glass"] .toolbar,
+  :root[data-theme^="glass"] .tabstrip,
+  :root[data-theme^="glass"] .mode-bar,
+  :root[data-theme^="glass"] .sidebar,
+  :root[data-theme^="glass"] .statusbar,
+  :root[data-theme^="glass"] .tab-menu,
+  :root[data-theme^="glass"] .themed-select-menu,
+  :root[data-theme^="glass"] .export-menu,
+  :root[data-theme^="glass"] .tree-menu,
+  :root[data-theme^="glass"] .git-chip-popover,
+  :root[data-theme^="glass"] .notice-popover,
+  :root[data-theme^="glass"] .statusbar-popover,
+  :root[data-theme^="glass"] .input-popover,
+  :root[data-theme^="glass"] .slash-menu,
+  :root[data-theme^="glass"] .search-panel,
+  :root[data-theme^="glass"] .source-search-panel,
+  :root[data-theme^="glass"] .diff-list,
+  :root[data-theme^="glass"] .git-branch-menu,
+  :root[data-theme^="glass"] .git-compare-picker,
+  :root[data-theme^="glass"] .perf-overlay,
+  :root[data-theme^="glass"] .toast,
+  :root[data-theme^="glass"] .table-toolbar,
+  :root[data-theme^="glass"] .modal {
+    background-color: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme^="glass"] .sidebar-tabs,
+  :root[data-theme^="glass"] .files-toolbar {
+    background-color: var(--chrome-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme^="glass"] :is(
+    .settings-row input[type="number"],
+    .settings-row input[type="text"],
+    .settings-row .settings-text,
+    .settings-row .settings-textarea,
+    .settings-row select,
+    .search-input,
+    .themed-select-trigger,
+    .native-themed-select-trigger,
+    .input-popover-input,
+    .block-toolbar-select,
+    .files-folder-select,
+    .outline-group-select,
+    .git-branch-input,
+    .git-commit-input,
+    .git-compare-input,
+    .git-remote-input,
+    .diagram-zoom-input,
+    .prompt-input,
+    .goto-input,
+    .diff-mode-select,
+    .git-repo-select,
+    .git-sync-select
+  ) {
+    background-color: var(--surface-muted);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme^="glass"] .modal-backdrop {
+    background: rgba(10, 12, 14, 0.72);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

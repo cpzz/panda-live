@@ -17,6 +17,7 @@ import { isBinaryFormat } from "../formats/registry";
 import { parseMarkdown } from "../formats/markdown/parse";
 import type { SaveEol } from "../shared/settings";
 import { decideOpenPolicy, preferSourceByBlocks } from "./open-policy";
+import { confirmDialog, requestConfirm } from "./confirm-dialog";
 
 export type { EditorMode };
 
@@ -468,9 +469,15 @@ export class DocumentManager {
           clearTimeout(pendingAutosave);
           this.autosaveTimers.delete(id);
         }
-        const choice = await window.panda.dialog.confirmClose({ name: doc.name });
-        if (choice === "cancel") return;
-        if (choice === "save") {
+        const choice = await requestConfirm({
+          message: t("是否保存对“{0}”的修改？", doc.name),
+          detail: t("选择“不保存”将丢弃本次修改。"),
+          buttons: [t("保存"), t("不保存"), t("取消")],
+          defaultId: 0,
+          cancelId: 2,
+        });
+        if (choice === null || choice === 2) return;
+        if (choice === 0) {
           await this.saveDocument(id);
           const current = this.findDocument(id);
           if (current?.dirty) return;
@@ -876,9 +883,9 @@ export class DocumentManager {
       }
       if (
         policy.confirm &&
-        !window.confirm(
+        !(await confirmDialog(
           t("文件约 {0} MB，打开可能较慢，是否继续？", (stats.size / (1024 * 1024)).toFixed(1)),
-        )
+        ))
       ) {
         return;
       }

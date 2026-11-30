@@ -1,7 +1,7 @@
 ﻿/*
  * 全局样式：VS Code 风格的紧凑工作台。
  * 主题单源：:root 为浅色值，:root[data-theme="dark"] 为深色值；
- * system 主题由 settings-store 通过 matchMedia 解析后写入 data-theme。见 doc/design.md §15.2。
+ * 渐变磨砂主题独立定义在 glass.css；用户主题设置直接写入 data-theme。
  */
 :root {
   color-scheme: light;
@@ -50,6 +50,7 @@
 
   --warning-bg: #fff7e6;
   --warning-border: #f0c36d;
+  --warning-fg: #8a6d3b;
   --error-bg: #fdeceb;
   --error-border: #e8a29c;
   --info-bg: #eaf3ff;
@@ -126,6 +127,7 @@
 
   --warning-bg: #2b2317;
   --warning-border: #6b5730;
+  --warning-fg: #d29922;
   --error-bg: #2e2020;
   --error-border: #6a3a37;
   --info-bg: #1b2733;
@@ -274,7 +276,7 @@ button {
 
 .toolbar button,
 .toolbar input,
-.toolbar select {
+.toolbar :is(select, .themed-select-trigger) {
   -webkit-app-region: no-drag;
 }
 
@@ -2160,7 +2162,7 @@ button {
 
 .notice-level-medium {
   background: var(--warning-bg);
-  color: #8a6d3b;
+  color: var(--warning-fg);
 }
 
 .notice-level-low {
@@ -3745,7 +3747,7 @@ body.resizing * {
   gap: 6px;
 }
 
-.settings-inline select {
+.settings-inline :is(select, .themed-select-trigger) {
   width: auto;
 }
 
@@ -3782,7 +3784,7 @@ body.resizing * {
   resize: vertical;
 }
 
-.settings-row select {
+.settings-row :is(select, .themed-select-trigger) {
   height: 26px;
   padding: 0 6px;
   border: 1px solid var(--border-strong);
@@ -3790,6 +3792,131 @@ body.resizing * {
   background: var(--surface);
   color: var(--fg);
   font-size: 12px;
+}
+
+.themed-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.native-themed-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.native-themed-select-trigger {
+  background-image: none !important;
+}
+
+.native-themed-select > select[hidden] {
+  display: none;
+}
+
+.themed-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.themed-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.themed-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-chevron {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.themed-select-menu {
+  position: fixed;
+  z-index: 1000;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--elev-2), inset 0 1px 0 var(--surface-line);
+}
+
+.themed-select-group {
+  padding: 5px 8px 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.themed-select-option {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.themed-select-option:hover,
+.themed-select-option.active {
+  background: var(--accent-soft);
+}
+
+.themed-select-option.selected {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.settings-row .themed-select {
+  width: 260px;
+  max-width: 62%;
+}
+
+.settings-row .themed-select-trigger {
+  width: 100%;
+}
+
+.themed-select:has(> .files-folder-select),
+.themed-select:has(> .outline-group-select),
+.themed-select:has(> .git-repo-select) {
+  flex: 1;
+  min-width: 0;
+}
+
+.themed-select:has(> .files-folder-select) {
+  margin-right: 10px;
+}
+
+.files-folder-select,
+.outline-group-select,
+.git-repo-select {
+  width: 100%;
 }
 
 .settings-row input[type="checkbox"] {
@@ -3894,6 +4021,29 @@ body.resizing * {
 
 .prompt-modal {
   width: min(420px, 90vw);
+}
+
+.confirm-dialog-backdrop {
+  z-index: 80;
+}
+
+.confirm-modal {
+  width: min(480px, 90vw);
+}
+
+.confirm-message {
+  margin: 0;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.confirm-detail {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .prompt-input {
@@ -6676,7 +6826,9 @@ body.resizing * {
 .settings-row input[type="text"],
 .settings-row .settings-text,
 .settings-row .settings-textarea,
-.settings-row select,
+.settings-row :is(select, .themed-select-trigger),
+.themed-select-trigger,
+.native-themed-select-trigger,
 .input-popover-input,
 .block-toolbar-select,
 .files-folder-select,
@@ -6697,7 +6849,9 @@ body.resizing * {
 .settings-row input:focus,
 .settings-row .settings-text:focus,
 .settings-row .settings-textarea:focus,
-.settings-row select:focus,
+.settings-row :is(select, .themed-select-trigger):focus,
+.themed-select-trigger:focus-visible,
+.native-themed-select-trigger:focus-visible,
 .input-popover-input:focus,
 .block-toolbar-select:focus-visible,
 .files-folder-select:focus-visible,

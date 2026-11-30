@@ -141,12 +141,11 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
   });
   try {
     const page = await app.firstWindow();
-    let dialogAction: "accept" | "dismiss" = "accept";
-    const dialogMessages: string[] = [];
-    page.on("dialog", (dialog) => {
-      dialogMessages.push(dialog.message());
-      void (dialogAction === "accept" ? dialog.accept() : dialog.dismiss());
-    });
+    const answerConfirm = async (accept: boolean): Promise<void> => {
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: accept ? "确定" : "取消", exact: true }).click();
+    };
     await app.evaluate(({ dialog }, target) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
     }, filePath);
@@ -177,13 +176,13 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
 
     await tabSet.getByRole("button", { name: "新增页签" }).click();
     await expect(tabButtons).toHaveCount(3);
-    dialogAction = "dismiss";
     await tabSet.getByRole("button", { name: "删除当前页签" }).click();
+    await expect(page.locator(".confirm-message")).toContainText("确定删除页签");
+    await answerConfirm(false);
     await expect(tabButtons).toHaveCount(3);
-    expect(dialogMessages.at(-1)).toContain("确定删除页签");
-    dialogAction = "accept";
     await page.waitForTimeout(600);
     await tabSet.getByRole("button", { name: "删除当前页签" }).click();
+    await answerConfirm(true);
     await expect(tabButtons).toHaveCount(2);
     await page.keyboard.press("Control+z");
     await expect(tabButtons).toHaveCount(3);
@@ -191,6 +190,7 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
     await page.keyboard.type("第三页内容");
     await expect(tabSet.locator(".myst-tab-item").nth(2)).toContainText("第三页内容");
     await tabSet.getByRole("button", { name: "删除当前页签" }).click();
+    await answerConfirm(true);
     await expect(tabButtons).toHaveCount(2);
 
     await page.getByRole("button", { name: "源码", exact: true }).click();
@@ -236,29 +236,29 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
     await expect(columnsInput).toHaveValue("3");
     await expect(rowsInput).toHaveValue("2");
 
-    dialogAction = "dismiss";
     await rowsInput.fill("1");
     await rowsInput.press("Enter");
+    await expect(page.locator(".confirm-message")).toContainText("行数");
+    await answerConfirm(false);
     await expect(gridItems).toHaveCount(6);
     await expect(rowsInput).toHaveValue("2");
-    dialogAction = "accept";
     await rowsInput.fill("1");
     await rowsInput.press("Enter");
+    await answerConfirm(true);
     await expect(gridItems).toHaveCount(3);
     await expect(rowsInput).toHaveValue("1");
-    expect(dialogMessages.at(-1)).toContain("行数");
 
-    dialogAction = "dismiss";
     await columnsInput.fill("2");
     await columnsInput.press("Enter");
+    await expect(page.locator(".confirm-message")).toContainText("列数");
+    await answerConfirm(false);
     await expect(gridItems).toHaveCount(3);
     await expect(columnsInput).toHaveValue("3");
-    dialogAction = "accept";
     await columnsInput.fill("2");
     await columnsInput.press("Enter");
+    await answerConfirm(true);
     await expect(gridItems).toHaveCount(2);
     await expect(columnsInput).toHaveValue("2");
-    expect(dialogMessages.at(-1)).toContain("列数");
 
     await gridItems.nth(1).locator("p").click();
     await page.keyboard.press("End");
@@ -271,8 +271,9 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
     await page.keyboard.type("第三格内容");
     await expect(gridItems.nth(2)).toContainText("第三格内容");
     await grid.getByRole("button", { name: "删除当前栅格项" }).click();
+    await expect(page.locator(".confirm-message")).toContainText("当前栅格项");
+    await answerConfirm(true);
     await expect(gridItems).toHaveCount(2);
-    expect(dialogMessages.at(-1)).toContain("当前栅格项");
 
     await nestedSecondTab.locator("p").click();
     await page.keyboard.press("End");
@@ -303,12 +304,14 @@ test("M42：MyST 所见即所得支持增删改页签与栅格", async () => {
     await expect(tableToolbar).toBeHidden();
 
     await tabSet.getByRole("button", { name: "删除页签集" }).click();
+    await expect(page.locator(".confirm-message")).toContainText("整个页签集");
+    await answerConfirm(true);
     await expect(editor.locator(".myst-tab-set")).toHaveCount(1);
     await expect(editor.locator(".myst-tab-set").getByRole("tab", { name: "配置二" })).toHaveCount(0);
-    expect(dialogMessages.at(-1)).toContain("整个页签集");
     await grid.getByRole("button", { name: "删除栅格" }).click();
+    await expect(page.locator(".confirm-message")).toContainText("整个栅格");
+    await answerConfirm(true);
     await expect(editor.locator(".myst-grid-nodeview")).toHaveCount(0);
-    expect(dialogMessages.at(-1)).toContain("整个栅格");
 
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
@@ -395,11 +398,12 @@ test("M42：MyST 冒号围栏（官方语法）多页签预览", async () => {
     await expect(buttons.nth(0)).toHaveText("TSK-01");
     await expect(buttons.nth(2)).toHaveText("TSK-03");
 
-    // 冒号块内的反引号代码块正常渲染。
+    // Code fences inside colon directives retain language metadata and syntax highlighting.
     const items = preview.locator(".myst-tab-item");
-    await expect(preview.locator(".myst-tab-item code.language-js")).toHaveCount(1, {
-      timeout: 20_000,
-    });
+    const colonCode = preview.locator('.myst-tab-item pre[data-language="js"]');
+    await expect(colonCode).toHaveCount(1, { timeout: 20_000 });
+    await expect(colonCode).toHaveClass(/shiki/);
+    await expect(colonCode).toContainText('console.log("冒号块内代码");');
 
     // 切换到第三个页签。
     await buttons.nth(2).click();

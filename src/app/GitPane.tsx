@@ -13,6 +13,7 @@ import { Icon, type IconName } from "./icons";
 import { DiffMinimap } from "./DiffMinimap";
 import { RenderedMarkdown } from "./RenderedMarkdown";
 import { SourceDiffPane } from "./SourceDiffPane";
+import { ThemedSelect } from "./ThemedSelect";
 import { describeHunk } from "./useDocumentDiff";
 
 type Status = "idle" | "loading" | "ready" | "error";
@@ -722,17 +723,17 @@ export function GitPane({
 
         {status === "loading" && <span className="git-diff-state">{t("读取中…")}</span>}
         {status === "ready" && (
-          <select
+          <ThemedSelect
             className="git-diff-view"
             aria-label={t("差异视图粒度")}
             title={t("差异视图粒度")}
             value={paneView === "render" ? diff.mode : diff.mode === "full" ? "full" : "collapse"}
-            onChange={(event) => onDiffChange({ mode: event.target.value as DocDiffState["mode"] })}
+            onChange={(value) => onDiffChange({ mode: value as DocDiffState["mode"] })}
           >
             {paneView === "render" && <option value="fragments">{t("仅改动片段")}</option>}
             <option value="collapse">{t("折叠未改动")}</option>
             <option value="full">{t("全文显示")}</option>
-          </select>
+          </ThemedSelect>
         )}
         <span className="git-diff-bar-sep" aria-hidden="true" />
         <div className="git-diff-flags" role="group" aria-label={t("Git 忽略参数")}>

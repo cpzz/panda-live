@@ -15,6 +15,7 @@ Panda Live is a local-first desktop document editor. It keeps source and rendere
 - **Diagrams** — PlantUML and Mermaid preview with caching, theme support and a zoomable viewer: standalone files and diagrams embedded in Markdown zoom via the toolbar or Ctrl +/- and Ctrl+wheel, with a reset to natural width.
 - **Image preview** — PNG, APNG, JPEG/JFIF, GIF, WebP, BMP, ICO and AVIF open read-only with the same zoomable viewer.
 - **Bilingual UI** — Chinese and English, switchable at runtime.
+- **Appearance themes** — Light, Dark and eight gradient frosted-glass themes, with matching editor, preview, dialogs, menus and custom tooltips.
 - **Desktop integration** — workspace sidebar, outline, recovery drafts, recent files, and installable format extensions. The mode bar exposes format-aware export: Markdown opens an HTML / PDF menu, while PlantUML and Mermaid export SVG directly.
 
 ## Supported formats
@@ -38,6 +39,15 @@ The interface ships in Simplified Chinese and English. Choose a preference under
 - **跟随系统 / System** — follow the operating system language
 
 The preference is stored in `settings.json` in the application data directory.
+
+## Appearance
+
+Choose a theme under **Settings → Appearance → Theme**:
+
+- **Basic**: Light, Dark
+- **Gradient glass**: Deep sea blue, Morning mist blue, Forest green, Mint green, Dark amber, Light wheat, Crimson, Sakura pink
+
+Frosted-glass themes map to light or dark colors for code highlighting, diagrams, PDF rendering and HTML / PDF export. In-app dialogs, menus and custom tooltips follow the selected theme; native file dialogs remain OS-controlled and follow its light or dark appearance.
 
 ## Getting started
 

@@ -29,6 +29,7 @@ import {
   type EditorMode,
 } from "../services/document-manager";
 import { settingsStore } from "../services/settings-store";
+import { confirmDialog, hasPendingConfirmDialog, requestConfirm } from "../services/confirm-dialog";
 import { GitStore } from "../services/git-store";
 import type { SearchMode, SearchOptions, SearchRequest } from "../services/search";
 import { WorkspaceStore } from "../services/workspace-store";
@@ -43,11 +44,12 @@ import {
 } from "../render/diagram";
 import type { DraftEntry, RecentEntry, SessionState } from "../shared/ipc";
 import type { CompileResult, EngineStatus } from "../shared/ipc";
-import type { Settings } from "../shared/settings";
+import { themeUsesDarkColors, type Settings } from "../shared/settings";
 import { describeError } from "../shared/errors";
 import { pathKey } from "../utils/paths";
 import { getLocale, localeTag, resolveLocale, setLocale, t } from "../i18n";
 import { RecoveryDialog } from "./RecoveryDialog";
+import { ConfirmDialogHost } from "./ConfirmDialog";
 import { DiffControls, type DiffListItem } from "./DiffControls";
 import { diffLineMarkers, describeHunk, useDocumentDiff } from "./useDocumentDiff";
 import { hunkAnchorLine, type DiffHunk } from "../diff/compute";
@@ -2079,9 +2081,7 @@ export function App() {
 
   const exportTheme = (): "light" | "dark" => {
     const theme = settingsRef.current.appearance.theme;
-    if (theme === "light") return "light";
-    if (theme === "dark") return "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return themeUsesDarkColors(theme) ? "dark" : "light";
   };
 
   const exportHtmlActive = async (): Promise<void> => {
@@ -2314,17 +2314,18 @@ export function App() {
 
     let mode: "saveAll" | "discardAll" | "askOneByOne" | "cancel" | null = null;
     if (dirtyCount > 0) {
-      mode = await window.panda.dialog.confirmCloseAll({ total: ids.length, dirty: dirtyCount });
+      const choice = await requestConfirm({
+        message: t("关闭全部 {0} 个文档（其中 {1} 个有未保存修改）", ids.length, dirtyCount),
+        detail: t("“逐个询问”会对每个未保存文档逐一弹出三选一对话框。"),
+        buttons: [t("全部保存"), t("全部丢弃"), t("逐个询问"), t("取消")],
+        defaultId: 0,
+        cancelId: 3,
+      });
+      mode = choice === null ? "cancel" : (["saveAll", "discardAll", "askOneByOne", "cancel"] as const)[choice] ?? "cancel";
       if (mode === "cancel") return;
     } else {
-      // 无未保存：纯 window.confirm 一次过。
-      if (
-        !window.confirm(
-          t("确定关闭全部 {0} 个文档吗？", ids.length),
-        )
-      )
-        return;
-      mode = "saveAll"; // 全部 clean，bypass 实际不触发保存
+      if (!(await confirmDialog(t("确定关闭全部 {0} 个文档吗？", ids.length)))) return;
+      mode = "saveAll";
     }
 
     if (mode === "saveAll") {
@@ -2385,6 +2386,10 @@ export function App() {
   // 原生窗口菜单已关闭，常用快捷键改由渲染层统一处理。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (hasPendingConfirmDialog()) {
+        if (event.ctrlKey || event.metaKey) event.preventDefault();
+        return;
+      }
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
       if (key === "p" && event.shiftKey) return;
@@ -3621,6 +3626,8 @@ export function App() {
           </>
         )}
       </footer>
+
+      <ConfirmDialogHost />
 
       <SettingsDialog
         open={settingsOpen}

@@ -8,19 +8,7 @@ export class SettingsStore {
   private state: Settings = DEFAULT_SETTINGS;
   private readonly listeners = new Set<() => void>();
   private loaded = false;
-  private systemDarkQuery: MediaQueryList | null = null;
   private lastSyncedTitlebarColor: string | null = null;
-  private readonly onSystemThemeChange = (): void => {
-    if (this.state.appearance.theme === "system") this.apply();
-  };
-
-  constructor() {
-    // 主题单源：无论显式还是 system 都解析为 data-theme 写到根元素。
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-      this.systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      this.systemDarkQuery.addEventListener("change", this.onSystemThemeChange);
-    }
-  }
 
   readonly getState = (): Settings => this.state;
 
@@ -62,8 +50,7 @@ export class SettingsStore {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
     const { theme, fontSize } = this.state.appearance;
-    const dark = theme === "dark" || (theme === "system" && this.systemDarkQuery?.matches);
-    root.dataset["theme"] = dark ? "dark" : "light";
+    root.dataset["theme"] = theme;
     // 图表适配宽度：勾选时图表显示封顶面板宽度，取消后按自然宽度显示（CSS 按此分支）。
     root.dataset["diagramFit"] = this.state.appearance.diagramFitWidth ? "on" : "off";
     root.style.setProperty("--editor-font-size", `${fontSize}px`);
@@ -73,7 +60,7 @@ export class SettingsStore {
   }
 
   /**
-   * 主题颜色单一源在 base.css。这里读取工具栏的实际计算色推送给主进程，
+   * 主题颜色单一源在 base.css / glass.css。这里读取工具栏的实际计算色推送给主进程，
    * 让 Windows 系统标题栏与自绘工具栏同色；同一颜色只推送一次。
    */
   private syncTitleBarColor(root: HTMLElement): void {
