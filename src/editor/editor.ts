@@ -183,8 +183,10 @@ export class PandaEditor {
           this.imageViews.add(nodeView);
           return nodeView;
         },
-        tab_set: (node) => new TabSetNodeView(node),
-        grid: (node) => new GridNodeView(node),
+        tab_set: (node, view, getPos) =>
+          new TabSetNodeView(node, view, getPos, () => this.readOnly),
+        grid: (node, view, getPos) =>
+          new GridNodeView(node, view, getPos, () => this.readOnly),
       },
       handleKeyDown: (view, event) => this.handleKeyDown(view, event),
       handlePaste: (view, event) => this.handlePaste(view, event),

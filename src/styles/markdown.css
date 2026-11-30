@@ -933,8 +933,58 @@
 .myst-tab-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
   padding: 0 8px;
+}
+
+.myst-tab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.myst-nodeview-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.myst-nodeview-button {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.myst-nodeview-button:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--fg);
+}
+
+.myst-nodeview-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.myst-tab-label-input {
+  width: 96px;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85em;
 }
 
 .myst-tab-button {
@@ -990,6 +1040,80 @@
 .myst-tab-set[data-active="14"] > .myst-tab-body > .myst-tab-item:nth-child(15),
 .myst-tab-set[data-active="15"] > .myst-tab-body > .myst-tab-item:nth-child(16) {
   display: block;
+}
+
+.myst-grid-nodeview {
+  margin: 1em 0;
+}
+
+.myst-grid-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px 7px 0 0;
+  background: var(--chrome-bg);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.myst-grid-shape {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.myst-grid-dimension {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.myst-grid-dimension + .myst-grid-dimension,
+.myst-grid-outline-option {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.myst-grid-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.myst-grid-option input[type="number"] {
+  min-width: 52px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+
+.myst-grid-option input[type="number"]::-webkit-inner-spin-button,
+.myst-grid-option input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: inner-spin-button;
+  opacity: 1;
+}
+
+.myst-grid-option input[type="number"]:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.prose-editor .myst-grid-nodeview > .myst-grid {
+  margin-top: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+  background: var(--surface);
 }
 
 /* MyST grid：编辑器侧列数由行内样式控制，预览侧由 data-columns 映射 */

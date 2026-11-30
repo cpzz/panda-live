@@ -179,6 +179,34 @@ export function insertTable(rows = 3, columns = 3): Command {
   };
 }
 
+export function insertTabSet(): Command {
+  return (state, dispatch) => {
+    const tabSet = markdownSchema.nodes.tab_set;
+    const tabItem = markdownSchema.nodes.tab_item;
+    const paragraph = markdownSchema.nodes.paragraph;
+    if (!tabSet || !tabItem || !paragraph) return false;
+    if (!dispatch) return true;
+    const item = tabItem.create({ label: t("页签 1") }, paragraph.create());
+    dispatch(state.tr.replaceSelectionWith(tabSet.create({ nodeId: null }, [item])).scrollIntoView());
+    return true;
+  };
+}
+
+export function insertGrid(): Command {
+  return (state, dispatch) => {
+    const grid = markdownSchema.nodes.grid;
+    const item = markdownSchema.nodes.grid_item;
+    const paragraph = markdownSchema.nodes.paragraph;
+    if (!grid || !item || !paragraph) return false;
+    if (!dispatch) return true;
+    const items = [item.create(null, paragraph.create()), item.create(null, paragraph.create())];
+    dispatch(
+      state.tr.replaceSelectionWith(grid.create({ nodeId: null, columns: 2, outline: false }, items)).scrollIntoView(),
+    );
+    return true;
+  };
+}
+
 /** 在光标处插入水平分割线；表格内不可用。 */
 export const insertHorizontalRule: Command = (state, dispatch) => {
   if (inTable(state)) return false;
@@ -223,6 +251,8 @@ export function createBlockActions(onImage: () => void, onUnsupported?: () => vo
     actions.push({ label: "</>", title: t("代码块"), command: insertCodeBlock("", onUnsupported) });
   }
   actions.push({ label: "―", title: t("分割线"), command: insertHorizontalRule });
+  actions.push({ label: "Tab", title: t("插入页签"), command: insertTabSet() });
+  actions.push({ label: "Grid", title: t("插入栅格"), command: insertGrid() });
   actions.push({ label: "▦", title: t("插入表格"), command: insertTable() });
   actions.push({
     label: "🖼",
@@ -339,6 +369,8 @@ export class BlockToolbar {
 
     // 插入
     const insertGroup = this.addGroup();
+    this.addAction(insertGroup, TOOLBAR_ICONS.tabs, t("插入页签"), insertTabSet());
+    this.addAction(insertGroup, TOOLBAR_ICONS.grid, t("插入栅格"), insertGrid());
     this.addAction(insertGroup, TOOLBAR_ICONS.table, t("插入表格"), insertTable());
     this.addAction(insertGroup, TOOLBAR_ICONS.image, t("插入图片"), () => {
       onImage();

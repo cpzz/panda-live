@@ -17,6 +17,8 @@ export const TOOLBAR_ICONS = {
   codeBlock:
     '<rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="15 10 17 12 15 14"/><polyline points="9 10 7 12 9 14"/>',
   horizontalRule: '<line x1="3" y1="12" x2="21" y2="12"/>',
+  tabs: '<path d="M8 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M6 7H3v12a2 2 0 0 0 2 2h2"/><path d="M11 8h7"/><path d="M11 12h7"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   table:
     '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/>',
   image:
