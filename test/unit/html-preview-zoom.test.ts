@@ -123,4 +123,10 @@ describe("HTML 预览缩放协议", () => {
     expect(clampHtmlZoom(9999)).toBe(HTML_ZOOM_MAX);
     expect(clampHtmlZoom(105.6)).toBe(106);
   });
+
+  it("页宽适配可保留精确百分比", () => {
+    expect(clampHtmlZoom(105.6, true)).toBe(105.6);
+    expect(clampHtmlZoom(1, true)).toBe(HTML_ZOOM_MIN);
+    expect(clampHtmlZoom(9999, true)).toBe(HTML_ZOOM_MAX);
+  });
 });

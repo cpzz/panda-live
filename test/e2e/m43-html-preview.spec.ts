@@ -15,7 +15,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     filePath,
     [
       "<!doctype html><html><head><meta charset='utf-8'><title>Demo</title></head>",
-      "<body><h1 id='title'>Hello Panda</h1><div style='width:800px'>Wide content</div>",
+      "<body><h1 id='title'>Hello Panda</h1><div style='width:400px'>Narrow content</div><img src='/slow-image.png' alt=''>",
       "<script>",
       "document.getElementById('title').textContent = 'Rendered by JS';",
       "if (typeof window.panda === 'undefined') document.body.setAttribute('data-isolated', 'yes');",
@@ -32,6 +32,10 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
   });
   try {
     const page = await app.firstWindow();
+    await page.route("**/slow-image.png", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.abort();
+    });
     await app.evaluate(({ dialog }, target) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
     }, filePath);
@@ -51,6 +55,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
     const inner = page.frameLocator(".html-preview-frame");
     await expect(inner.locator("h1#title")).toHaveText("Rendered by JS", { timeout: 15_000 });
+    await expect(page.locator(".html-preview-loading")).toHaveCount(0, { timeout: 1500 });
 
     // sandbox iframe 不注入 preload：脚本能跑（上方已验证），但拿不到 window.panda。
     await expect(inner.locator("body[data-isolated='yes']")).toHaveCount(1);
@@ -88,9 +93,24 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     await fitWidth.click();
     await expect(fitWidth).toBeDisabled();
     const fittedZoom = await zoomInput.inputValue();
+    expect(Number(fittedZoom)).toBeGreaterThan(100);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(920, 700));
     await expect.poll(() => zoomInput.inputValue()).not.toBe(fittedZoom);
     await expect(fitWidth).toBeDisabled();
+    await defaultView.click();
+    await expect(zoomInput).toHaveValue("100");
+
+    await inner.locator("div").evaluate((element) => {
+      (element as HTMLElement).style.width = "1200px";
+    });
+    await fitWidth.click();
+    await expect(fitWidth).toBeDisabled();
+    expect(Number(await zoomInput.inputValue())).toBeLessThan(100);
+    await expect
+      .poll(() =>
+        inner.locator("html").evaluate((element) => element.scrollWidth <= element.clientWidth),
+      )
+      .toBe(true);
     await defaultView.click();
     await expect(zoomInput).toHaveValue("100");
 

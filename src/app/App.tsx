@@ -716,7 +716,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
     },
     [markManual],
   );
-  /** 默认显示/页宽显示：iframe 按视口铺满，两者都回到 100% 并切换按钮状态。 */
+  /** Reset the iframe to its default zoom. */
   const applyDefault = useCallback((): void => {
     markDefault();
     setZoom(HTML_ZOOM_DEFAULT);
@@ -764,6 +764,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
       const data = event.data as { type?: string; action?: string; zoom?: number } | null;
       if (!data || typeof data !== "object") return;
       if (data.type === MSG_ZOOM_READY) {
+        setLoading(false);
         applyZoom(zoomRef.current, modeRef.current === "fit-width");
       } else if (data.type === MSG_ZOOM_GESTURE) {
         if (data.action === "reset") applyDefault();
@@ -774,7 +775,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
         const fitted = Number(data.zoom);
         if (Number.isFinite(fitted)) {
           markFitWidth();
-          setZoom(clampHtmlZoom(fitted));
+          setZoom(clampHtmlZoom(fitted, true));
         }
       } else if (data.type === MSG_PREVIEW_POINTER) {
         // iframe 是独立 browsing context，内部点击不冒泡到父文档，父侧 mousedown/focusin
@@ -823,7 +824,7 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
       <div className="diagram-viewer">
         <StatusZoomToolbar visible={enabled}>
           <DiagramZoomToolbar
-            zoom={zoom}
+            zoom={Math.round(zoom)}
             mode={mode}
             onZoomChange={changeZoom}
             onFit={applyDefault}
@@ -841,9 +842,10 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
             title={t("HTML 预览")}
             sandbox="allow-scripts"
             srcDoc={srcDoc}
-            onLoad={() => {
-              // 仅真实内容加载完成后清除加载态（初始空文档的 load 不清除）。
-              if (srcDoc) setLoading(false);
+            onLoad={(event) => {
+              if (srcDocRef.current && event.currentTarget.srcdoc === srcDocRef.current) {
+                setLoading(false);
+              }
             }}
           />
           {loading ? (

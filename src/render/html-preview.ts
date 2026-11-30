@@ -32,8 +32,9 @@ export const HTML_ZOOM_MAX = 500;
 export const HTML_ZOOM_STEP = 10;
 export const HTML_ZOOM_DEFAULT = 100;
 
-export function clampHtmlZoom(value: number): number {
-  return Math.min(HTML_ZOOM_MAX, Math.max(HTML_ZOOM_MIN, Math.round(value)));
+export function clampHtmlZoom(value: number, precise = false): number {
+  const bounded = Math.min(HTML_ZOOM_MAX, Math.max(HTML_ZOOM_MIN, value));
+  return precise ? bounded : Math.round(bounded);
 }
 
 /**
@@ -67,24 +68,35 @@ export function htmlPreviewInjectScript(): string {
     fitAvail = -1;
     setZoom(Math.min(MAX, Math.max(MIN, Number(zoom) || 100)));
   }
-  // 页宽显示：按自然尺寸量内容全宽，再铺满可用宽度。同一 tick 内完成重置测量与应用，
-  // 浏览器未及重排即恢复，不产生闪烁；随后回报缩放值给父窗口同步工具栏/记忆。
-  function doFitWidth() {
+  // Measure the body's natural content width without the viewport-width floor.
+  function measureContentWidth() {
+    var body = document.body;
+    if (!body) return document.documentElement.scrollWidth;
+    var width = body.style.getPropertyValue("width");
+    var priority = body.style.getPropertyPriority("width");
+    body.style.setProperty("width", "fit-content", "important");
+    var style = getComputedStyle(body);
+    var contentWidth = body.scrollWidth + (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0);
+    if (width) body.style.setProperty("width", width, priority);
+    else body.style.removeProperty("width");
+    return contentWidth > 0 ? contentWidth : document.documentElement.scrollWidth;
+  }
+  function doFitWidth(force) {
     fitWidth = true;
     var avail = document.documentElement.clientWidth;
-    if (avail === fitAvail) return;
+    if (!force && avail === fitAvail) return;
     fitAvail = avail;
     document.documentElement.style.zoom = "";
-    var contentW = Math.max(document.body ? document.body.scrollWidth : 0, document.documentElement.scrollWidth);
+    var contentWidth = measureContentWidth();
     var fit = 100;
-    if (contentW > 0 && avail > 0) fit = Math.min(MAX, Math.max(MIN, Math.round((avail / contentW) * 100)));
+    if (contentWidth > 0 && avail > 0) fit = Math.min(MAX, Math.max(MIN, (avail / contentWidth) * 100));
     setZoom(fit);
     try { window.parent.postMessage({ type: FIT_RES, zoom: fit }, "*"); } catch (e) {}
   }
-  function scheduleFitWidth() {
+  function scheduleFitWidth(force) {
     if (!fitWidth) return;
     cancelAnimationFrame(fitFrame);
-    fitFrame = requestAnimationFrame(doFitWidth);
+    fitFrame = requestAnimationFrame(function () { doFitWidth(force); });
   }
 
   window.addEventListener("message", function (event) {
@@ -94,9 +106,10 @@ export function htmlPreviewInjectScript(): string {
     if (data.type === APPLY) apply(data.zoom);
     else if (data.type === FIT_REQ) doFitWidth();
   });
-  window.addEventListener("resize", scheduleFitWidth);
+  window.addEventListener("resize", function () { scheduleFitWidth(false); });
+  window.addEventListener("load", function () { scheduleFitWidth(true); });
   if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(scheduleFitWidth).observe(document.documentElement);
+    new ResizeObserver(function () { scheduleFitWidth(false); }).observe(document.documentElement);
   }
 
   // iframe 是独立 browsing context，内部点击不会冒泡到父文档。用捕获阶段
