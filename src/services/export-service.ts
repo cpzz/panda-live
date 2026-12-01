@@ -7,7 +7,8 @@ import type { DocumentState } from "../services/document-manager";
 const EXPORT_CSP =
   "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
 
-const EXPORT_STYLES = `
+function exportStyles(imageMaxWidth: number): string {
+  return `
 body { margin: 0; background: #ffffff; color: #1f2328; font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
 .markdown-body { max-width: 860px; margin: 0 auto; padding: 48px 32px 96px; font-size: 15px; line-height: 1.75; }
 .markdown-body h1, .markdown-body h2 { border-bottom: 1px solid #e3e6ea; padding-bottom: 0.3em; }
@@ -16,10 +17,11 @@ body { margin: 0; background: #ffffff; color: #1f2328; font-family: -apple-syste
 .markdown-body pre code { background: transparent; padding: 0; }
 .markdown-body table { border-collapse: collapse; }
 .markdown-body th, .markdown-body td { border: 1px solid #d0d7de; padding: 6px 12px; }
-.markdown-body img { max-width: 100%; }
-.markdown-body .diagram-export { text-align: center; margin: 16px 0; }
+.markdown-body img { width: auto; max-width: ${imageMaxWidth}%; height: auto; }
+.markdown-body .diagram-export { max-width: ${imageMaxWidth}%; text-align: center; margin: 16px 0; }
 .markdown-body .diagram-export svg { max-width: 100%; height: auto; }
 `;
+}
 
 function escapeTitle(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -57,6 +59,7 @@ async function inlineDiagrams(html: string, theme: "light" | "dark"): Promise<st
 
 export interface HtmlExportOptions {
   theme: "light" | "dark";
+  markdownImageMaxWidth: number;
 }
 
 /** 把相对图片内联为 data URL，保证导出文件离线可用。见 §12.8。 */
@@ -94,7 +97,7 @@ export async function buildDocumentHtml(
 <meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<style>${katexCssInline()}${EXPORT_STYLES}</style>
+<style>${katexCssInline()}${exportStyles(options.markdownImageMaxWidth)}</style>
 </head>
 <body>
 <article class="markdown-body">

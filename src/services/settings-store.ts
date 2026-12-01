@@ -49,10 +49,10 @@ export class SettingsStore {
     // Node 环境（单元测试）无 DOM，跳过 CSS 应用。
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    const { theme, fontSize } = this.state.appearance;
+    const { theme, fontSize, markdownImageMaxWidth } = this.state.appearance;
     root.dataset["theme"] = theme;
-    // 图表适配宽度：勾选时图表显示封顶面板宽度，取消后按自然宽度显示（CSS 按此分支）。
-    root.dataset["diagramFit"] = this.state.appearance.diagramFitWidth ? "on" : "off";
+    root.style.setProperty("--markdown-image-max-width", `${markdownImageMaxWidth}%`);
+    // 「图表适配宽度」由缩放 hook 直接读取设置值，不再写入 CSS 分支。
     root.style.setProperty("--editor-font-size", `${fontSize}px`);
     root.style.setProperty("--prose-font-size", `${fontSize}px`);
     root.style.setProperty("--cm-tab-size", String(this.state.editor.tabSize));

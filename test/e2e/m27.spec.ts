@@ -59,16 +59,20 @@ test("M27：界面语言可在设置中于中英文之间切换", async () => {
       timeout: 20_000,
     });
     await expect(page.getByRole("button", { name: "New File", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
 
-    // 保存不关闭窗口：同一对话框切换语言后标题变为 Settings；切回中文。
+    // Reopen Settings to switch the language back to Chinese.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     const dialogEn = page.getByRole("dialog", { name: "Settings" });
     await expect(dialogEn).toBeVisible();
     await expect(dialogEn.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(dialogEn.getByLabel("Markdown image max width")).toHaveValue("50");
     await selectThemedOption(
       dialogEn.locator(".settings-row", { hasText: "Interface language" }).getByRole("combobox"),
       "zh",
     );
     await dialogEn.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
 
     await expect(page.getByRole("button", { name: "源码", exact: true })).toBeVisible({
       timeout: 20_000,

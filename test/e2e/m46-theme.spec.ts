@@ -59,6 +59,13 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     const dialog = page.getByRole("dialog", { name: "设置" });
     await expect(dialog).toBeVisible();
     const themeSelect = dialog.locator(".settings-row", { hasText: "主题" }).getByRole("combobox");
+    const saveAndReopen = async (theme?: string): Promise<void> => {
+      await dialog.getByRole("button", { name: "保存", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      if (theme) await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      await expect(dialog).toBeVisible();
+    };
     await themeSelect.click();
     await expect(page.locator(".themed-select-option")).toHaveCount(10);
     await expect(page.locator(".themed-select-group")).toHaveCount(2);
@@ -92,13 +99,11 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
       "light",
     ]) {
       await selectThemedOption(themeSelect, theme);
-      await dialog.getByRole("button", { name: "保存", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await saveAndReopen(theme);
     }
 
     await selectThemedOption(themeSelect, "dark");
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await saveAndReopen("dark");
     await expect(page.locator(".toolbar")).toHaveCSS("background-color", "rgb(37, 37, 38)");
     expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("dark");
     await expect
@@ -106,8 +111,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
       .toBe("none");
 
     await selectThemedOption(themeSelect, "glass");
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "glass");
+    await saveAndReopen("glass");
     await expect(page.locator(".toolbar")).toHaveCSS("background-color", "rgb(17, 24, 39)");
     await expect(page.locator(".app")).toHaveCSS("color", "rgb(230, 237, 247)");
     await expect
@@ -117,8 +121,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     expect(await dialog.evaluate((element) => getComputedStyle(element).boxShadow)).not.toContain("rgba(255, 255, 255, 0.72)");
 
     await selectThemedOption(themeSelect, "glass-red");
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "glass-red");
+    await saveAndReopen("glass-red");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--warning-fg").trim())).toBe("#d29922");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--select-chevron").trim())).toContain("%23cbd5e1");
     const cdp = await page.context().newCDPSession(page);
@@ -177,7 +180,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     for (const theme of ["glass-wheat", "glass-mint", "glass-light-blue"]) {
       await selectThemedOption(themeSelect, theme);
       const saveButton = dialog.getByRole("button", { name: "保存", exact: true });
-      await saveButton.click();
+      await saveAndReopen(theme);
       const diagramFit = dialog.locator(".settings-row", { hasText: "图表适配宽度" }).getByRole("checkbox");
       await diagramFit.click();
       await expect(saveButton).toBeEnabled();
@@ -193,7 +196,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
         return { color: style.color, backgroundColor: style.backgroundColor };
       });
       expect(contrastRatio(hoverColors.color, hoverColors.backgroundColor)).toBeGreaterThanOrEqual(4.5);
-      await saveButton.click();
+      await saveAndReopen();
     }
     await dialog.getByRole("button", { name: "关闭", exact: true }).click();
     const activeMode = page.locator(".mode-button.active").first();
@@ -204,6 +207,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await selectThemedOption(themeSelect, "light");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
     expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe("light");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".toolbar")).toHaveCSS("background-color", "rgb(248, 248, 248)");
@@ -246,7 +250,7 @@ test("M46：磨砂主题模式条气泡显示在编辑器内容之上", async ()
     const themeSelect = dialog.locator(".settings-row", { hasText: "主题" }).getByRole("combobox");
     await selectThemedOption(themeSelect, "glass");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "glass");
 
     const modeBar = page.locator(".mode-bar");

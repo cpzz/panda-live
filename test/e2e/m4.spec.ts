@@ -100,21 +100,24 @@ test("M4：工作区树、查找面板与设置持久化", async () => {
     await panel.getByLabel("查找内容").fill("Alpha");
     await expect(panel.locator(".search-count")).toContainText("1 /");
 
-    // 设置：切换深色主题并保存（保存不关闭窗口）
+    // Settings: switch to the dark theme and save.
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const settingsModal = page.locator(".modal[aria-label='设置']");
     await expect(settingsModal).toBeVisible();
     await selectThemedOption(settingsModal.getByRole("combobox").first(), "dark");
     await settingsModal.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", { timeout: 10_000 });
-    await expect(settingsModal).toBeVisible();
+    await expect(settingsModal).toHaveCount(0);
 
-    // 设置：数学分组（关闭单美元内联公式）持久化到 settings.json；窗口保持打开
+    // Reopen Settings and persist the math option.
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(settingsModal).toBeVisible();
     await settingsModal.getByRole("button", { name: "数学" }).click();
     const mathGroup = settingsModal.locator(".settings-row", { hasText: "单美元" });
     await expect(mathGroup).toBeVisible();
     await mathGroup.getByRole("checkbox").uncheck();
     await settingsModal.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(settingsModal).toHaveCount(0);
     await expect
       .poll(async () => {
         const raw = await fs

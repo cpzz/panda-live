@@ -8,7 +8,7 @@ import {
 import type { DiagramKind } from "../../render/diagram/types";
 import { t } from "../../i18n";
 import { problemStore } from "../../services/problem-store";
-import { DIAGRAM_OPEN_EVENT } from "../../render/markdown/diagram-preview";
+import { openViewer } from "../../shared/viewer-events";
 
 /**
  * 图表节点：视口懒渲染 + 双击源码编辑 + 错误卡片。见 doc/design.md §10.1、§11.3。
@@ -78,9 +78,7 @@ export class DiagramNodeView implements NodeView {
     this.expandButton.addEventListener("mousedown", (event) => event.preventDefault());
     this.expandButton.addEventListener("click", () => {
       if (!this.lastSvg) return;
-      window.dispatchEvent(
-        new CustomEvent(DIAGRAM_OPEN_EVENT, { detail: { svg: this.lastSvg } }),
-      );
+      openViewer({ kind: "svg", svg: this.lastSvg });
     });
     actions.append(this.toggleButton, this.expandButton);
     this.header.append(label, actions);

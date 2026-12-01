@@ -1,6 +1,7 @@
 import type { Node as PMNode } from "prosemirror-model";
 import type { NodeView } from "prosemirror-view";
 import { t } from "../../i18n";
+import { attachViewerExpandButton } from "../../shared/viewer-events";
 
 /** 图片解析结果：小图直接给 data URL；超过阈值的大图等用户点击后再读取。 */
 export type ImageResolveResult =
@@ -18,6 +19,7 @@ export class ImageNodeView implements NodeView {
   private readonly placeholder: HTMLElement;
   private readonly placeholderText: HTMLElement;
   private readonly loadButton: HTMLButtonElement;
+  private readonly expandButton: HTMLButtonElement;
   private node: PMNode;
   private src = "";
   private token = 0;
@@ -34,6 +36,7 @@ export class ImageNodeView implements NodeView {
     this.dom.className = "image-node";
     this.img = document.createElement("img");
     this.img.draggable = false;
+    this.img.addEventListener("mousedown", (event) => event.preventDefault());
 
     this.placeholder = document.createElement("span");
     this.placeholder.className = "image-node-placeholder";
@@ -49,6 +52,11 @@ export class ImageNodeView implements NodeView {
     this.placeholder.append(this.placeholderText, this.loadButton);
 
     this.dom.append(this.img, this.placeholder);
+    // 放大入口与图表块/预览图片统一为右上角悬停按钮，点击图片本身不再放大。
+    this.expandButton = attachViewerExpandButton(this.dom, () => {
+      const src = this.img.currentSrc || this.img.src;
+      return src ? { kind: "image", src, alt: this.img.alt } : null;
+    });
     this.render();
   }
 
@@ -63,9 +71,14 @@ export class ImageNodeView implements NodeView {
     this.onDestroy?.();
   }
 
-  /** 占位按钮的点击不交给 ProseMirror，避免被当成节点选择。 */
+  /** 占位与放大按钮的点击不交给 ProseMirror，避免被当成节点选择。 */
   stopEvent(event: Event): boolean {
-    return event.target instanceof Node && this.placeholder.contains(event.target);
+    return (
+      event.target instanceof Node &&
+      (this.placeholder.contains(event.target) ||
+        this.img.contains(event.target) ||
+        this.expandButton.contains(event.target))
+    );
   }
 
   /** 文档路径变化（另存为/重命名）后重新解析相对路径。 */
@@ -80,7 +93,9 @@ export class ImageNodeView implements NodeView {
     // 空 alt 时不写属性，保留 Chromium 对加载失败图片的占位图标。
     if (alt) this.img.alt = alt;
     else this.img.removeAttribute("alt");
-    this.img.title = String(this.node.attrs["title"] ?? "");
+    const imageTitle = String(this.node.attrs["title"] ?? "");
+    if (imageTitle) this.img.title = imageTitle;
+    else this.img.removeAttribute("title");
     if (src === this.src) return;
     this.src = src;
     const token = ++this.token;

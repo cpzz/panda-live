@@ -46,7 +46,9 @@ test("M18：预览代码高亮背景随主题切换", async () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect.poll(backgroundSum, { timeout: 20_000 }).toBeLessThan(260);
 
-    // 保存不关闭窗口：同一对话框内切回浅色。
+    // Reopen Settings to switch back to the light theme.
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(dialog).toBeVisible();
     await selectThemedOption(dialog.getByRole("combobox").first(), "light");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

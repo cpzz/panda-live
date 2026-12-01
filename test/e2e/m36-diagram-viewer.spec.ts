@@ -62,7 +62,12 @@ test("M36：图表缩放与持久缓存回归", async () => {
       const defaultView = page
         .locator(".diagram-viewer-toolbar")
         .getByRole("button", { name: "默认显示", exact: true });
-      await expect(defaultView).toBeDisabled();
+      const fitWidthView = page
+        .locator(".diagram-viewer-toolbar")
+        .getByRole("button", { name: "页宽显示", exact: true });
+      // 「图表适配宽度」默认开启：独立预览以页宽显示模式打开，按钮状态同步。
+      await expect(fitWidthView).toBeDisabled();
+      await expect(defaultView).toBeEnabled();
       await zoomInput.fill("300");
       await zoomInput.press("Enter");
       await expect.poll(widthAt, { timeout: 5_000 }).toBeGreaterThan(initialWidth);
@@ -86,8 +91,9 @@ test("M36：图表缩放与持久缓存回归", async () => {
           .evaluate((element) => element.scrollLeft + element.scrollTop),
       ).toBe(0);
 
-      // 复位：恢复自然宽度显示且不超过视口。
+      // 复位：固定回到 100% 自然尺寸。
       await defaultView.click();
+      await expect.poll(async () => Number(await zoomInput.inputValue()), { timeout: 5_000 }).toBe(100);
       await expect.poll(widthAt, { timeout: 5_000 }).toBeLessThanOrEqual(initialWidth + 1);
       await expect(defaultView).toBeDisabled();
 
@@ -185,6 +191,9 @@ test("M36：图表缩放与持久缓存回归", async () => {
         .poll(() => dialogSvg.evaluate((element) => element.getAttribute("style") ?? ""))
         .not.toContain("max-width");
 
+      await expect(restore).toBeVisible();
+      await restore.click();
+      await expect(maximize).toBeVisible();
       await maximize.click();
       await expect(restore).toBeVisible();
       await expect(close).toBeVisible();

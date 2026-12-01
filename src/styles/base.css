@@ -11,6 +11,7 @@
     "Noto Sans CJK SC", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", monospace;
   --editor-font-size: 14px;
+  --markdown-image-max-width: 50%;
 
   --radius-sm: 3px;
   --radius-md: 6px;

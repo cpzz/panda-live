@@ -36,8 +36,12 @@ test("M37：图片预览与缩放快捷键", async () => {
     const zoomInput = page.locator(".diagram-zoom-input");
     const defaultView = page.getByRole("button", { name: "默认显示", exact: true });
     const fitWidth = page.getByRole("button", { name: "页宽显示" });
-    await expect(zoomInput).toHaveValue("100");
+    // 「图表适配宽度」默认开启：图片预览以页宽显示打开；「默认显示」回到 100%。
     await expect(defaultView).toBeVisible();
+    await expect(defaultView).toBeEnabled();
+    await expect(fitWidth).toBeDisabled();
+    await defaultView.click();
+    await expect(zoomInput).toHaveValue("100");
     await expect(defaultView).toBeDisabled();
     await expect(fitWidth).toBeEnabled();
 
@@ -152,7 +156,11 @@ test("M37：SVG 文档源码与安全预览", async () => {
     await expect(svgImage).toHaveAttribute("src", /^data:image\/svg\+xml;base64,/);
     // 预览走 <img> 隔离渲染，SVG 内的脚本不会执行。
     expect(await page.evaluate(() => (window as { __pandaSvgScript?: boolean }).__pandaSvgScript)).toBeUndefined();
-    await expect(page.locator(".diagram-zoom-input")).toHaveValue("100");
+    // 默认开启「图表适配宽度」：SVG 预览以页宽显示打开；「默认显示」回到 100%。
+    const zoomInput = page.locator(".diagram-zoom-input");
+    await expect(page.getByRole("button", { name: "页宽显示" })).toBeDisabled();
+    await page.getByRole("button", { name: "默认显示" }).click();
+    await expect(zoomInput).toHaveValue("100");
 
     // 源码可编辑（XML 是唯一写面），切换预览后仍渲染图形。
     await modes.nth(0).click();
@@ -177,8 +185,7 @@ test("M37：SVG 文档源码与安全预览", async () => {
     await modes.nth(2).click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
     const fitWidth = page.getByRole("button", { name: "页宽显示" });
-    const zoomInput = page.locator(".diagram-zoom-input");
-    await fitWidth.click();
+    // 新文档按设置以页宽显示打开，无需再点按钮。
     await expect(fitWidth).toBeDisabled();
     const fittedZoom = await zoomInput.inputValue();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(920, 700));

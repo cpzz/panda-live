@@ -31,6 +31,14 @@ describe("设置合并", () => {
     expect(merged.schemaVersion).toBe(SETTINGS_SCHEMA_VERSION);
   });
 
+  it("Markdown 图片最大宽度默认 50% 并限制在 30% 到 100%", () => {
+    expect(DEFAULT_SETTINGS.appearance.markdownImageMaxWidth).toBe(50);
+    expect(mergeSettings(undefined).appearance.markdownImageMaxWidth).toBe(50);
+    expect(mergeSettings({ appearance: { markdownImageMaxWidth: 10 } }).appearance.markdownImageMaxWidth).toBe(30);
+    expect(mergeSettings({ appearance: { markdownImageMaxWidth: 120 } }).appearance.markdownImageMaxWidth).toBe(100);
+    expect(mergeSettings({ appearance: { markdownImageMaxWidth: 75 } }).appearance.markdownImageMaxWidth).toBe(75);
+  });
+
   it("主题接受浅色、深色和全部渐变磨砂色板", () => {
     for (const theme of GLASS_THEMES) {
       expect(mergeSettings({ appearance: { theme } }).appearance.theme).toBe(theme);

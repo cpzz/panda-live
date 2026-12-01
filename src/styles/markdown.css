@@ -121,7 +121,7 @@
   color: var(--accent);
 }
 
-/* 图表块「放大查看」按钮：悬停图表块时出现在右上角。 */
+/* 「放大查看」按钮：悬停图表块/图片时出现在右上角，二者共用。 */
 .diagram-expand {
   position: absolute;
   top: 8px;
@@ -143,8 +143,29 @@
 }
 
 .markdown-body .preview-diagram:hover .diagram-expand,
+.markdown-body .image-viewer-host:hover .diagram-expand,
+.prose-editor .image-node:hover .diagram-expand,
+.diagram-expand:hover,
 .diagram-expand:focus-visible {
   opacity: 1;
+}
+
+/* 放大按钮挂到图片/图表框的外沿：按钮中心落在右上角外侧，
+   保留部分重叠避免鼠标从内容移到按钮时闪烁。 */
+.markdown-body .preview-diagram > .diagram-expand,
+.markdown-body .image-viewer-host > .diagram-expand,
+.prose-editor .image-node > .diagram-expand {
+  top: -8px;
+  right: -8px;
+}
+
+/* 大图占位未加载时无有效 img 可放大，隐藏按钮避免无效点击。
+   预览侧占位会移除 img 节点；WYSIWYG 侧保留节点但移除 src，两者都覆盖。 */
+.image-viewer-host:not(:has(img)) .diagram-expand,
+.image-viewer-host:has(img:not([src])) .diagram-expand,
+.prose-editor .image-node:not(:has(img)) .diagram-expand,
+.prose-editor .image-node:has(img:not([src])) .diagram-expand {
+  display: none;
 }
 
 .diagram-expand:hover {
@@ -193,11 +214,7 @@
   max-width: min(100%, 100cqw);
 }
 
-/* 取消「图表适配宽度」时，代码块跟随内容宽度（可随内容宽度百分比加宽）。 */
-:root[data-diagram-fit="off"] .markdown-body .code-block,
-:root[data-diagram-fit="off"] .markdown-body pre.shiki {
-  max-width: 100%;
-}
+/* 代码块宽度与「图表适配宽度」无关：始终按自然宽度封顶到内容区。 */
 
 .markdown-body blockquote {
   padding: 0.35em 0 0.35em 1em;
@@ -231,9 +248,24 @@
   font-weight: 600;
 }
 
+/* 图片放大入口与图表块统一为悬停按钮：包裹层承担宽度约束与按钮定位上下文。 */
+.markdown-body .image-viewer-host {
+  position: relative;
+  display: inline-block;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  vertical-align: bottom;
+}
+
 .markdown-body img {
-  max-width: 100%;
+  width: auto;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
+  height: auto;
   border-radius: 6px;
+}
+
+/* 包裹层已承担最大宽度约束，内部图片填满包裹即可。 */
+.markdown-body .image-viewer-host img {
+  max-width: 100%;
 }
 
 .markdown-body a {
@@ -334,13 +366,16 @@
 
 /* 图片：相对路径由 NodeView 解析为 data URL；失败时保留占位提示。 */
 .prose-editor .image-node {
+  position: relative;
   display: inline-block;
-  max-width: 100%;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
   vertical-align: bottom;
 }
 
 .prose-editor .image-node img {
+  width: auto;
   max-width: 100%;
+  height: auto;
 }
 
 .prose-editor .image-node-error img {
@@ -556,6 +591,9 @@
 
 /* 图表节点（PlantUML / Mermaid） */
 .prose-editor .diagram-node {
+  /* WYSIWYG 内嵌图表与预览/分栏一致：按「Markdown 图片最大宽度」封顶。 */
+  box-sizing: border-box;
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
   margin: 1em 0;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -761,9 +799,18 @@
   height: auto;
 }
 
-/* sizing 层按内容宽度定宽；溢出时由视口滚动，不能被 flex 压缩。 */
+/* sizing 层按内容宽度定宽；溢出时由视口滚动，不能被 flex 压缩。
+   鼠标按住内容可拖拽平移，双击复位；光标提示可拖拽。 */
 .diagram-viewer-sizing {
   flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.diagram-viewer-sizing.dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .diagram-zoom-range {
@@ -908,21 +955,18 @@
   padding: 16px;
 }
 
-/* 图表适配宽度（设置 → 外观）：勾选时内嵌图表显示封顶面板宽度（100cqw 取自
-   .preview-pane 尺寸容器，随面板/分栏实时变化）；取消后按自然宽度显示。
+/* 内嵌 PlantUML/Mermaid 渲染 SVG 与内嵌图片共用「Markdown 图片最大宽度」：
+   按百分比封顶内容区宽度，小图保持自然尺寸；与「图表适配宽度」设置无关。
    背景块跟随图表自然宽度（max-content 收缩包裹），不撑满内容区。 */
 .preview-pane {
   container-type: inline-size;
 }
 
 .markdown-body .preview-diagram.diagram-svg-preview {
+  box-sizing: border-box;
   width: max-content;
-  max-width: min(100%, 100cqw);
+  max-width: min(100%, var(--markdown-image-max-width, 50%));
   margin: 0.9em 0;
-}
-
-:root[data-diagram-fit="off"] .markdown-body .preview-diagram.diagram-svg-preview {
-  max-width: none;
 }
 
 /* MyST tab-set：标签页风格（激活页签与内容面板连成一体）；WYSIWYG 与预览共用 */

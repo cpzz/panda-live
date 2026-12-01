@@ -2,7 +2,7 @@ import { lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import { liftListItem, wrapInList } from "prosemirror-schema-list";
 import { cellAround } from "prosemirror-tables";
 import { TextSelection } from "prosemirror-state";
-import type { Command, EditorState } from "prosemirror-state";
+import type { Command, EditorState, Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { isMarkActive } from "./marks";
 import { markdownSchema } from "./schema";
@@ -44,6 +44,47 @@ function currentList(state: EditorState): ListTypeName | null {
   return null;
 }
 
+function currentListDepth(state: EditorState): number | null {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    if (name === "bullet_list" || name === "ordered_list") return depth;
+  }
+  return null;
+}
+
+function isTaskListAt(state: EditorState, depth: number): boolean {
+  const list = state.selection.$from.node(depth);
+  if (list.type.name !== "bullet_list") return false;
+  let items = 0;
+  let tasks = 0;
+  list.forEach((item) => {
+    if (item.type.name !== "list_item") return;
+    items += 1;
+    if (typeof item.attrs["checked"] === "boolean") tasks += 1;
+  });
+  return items > 0 && tasks === items;
+}
+
+function inTaskList(state: EditorState): boolean {
+  const depth = currentListDepth(state);
+  return depth !== null && isTaskListAt(state, depth);
+}
+
+function setListChecked(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, depth: number, checked: boolean | null): boolean {
+  if (!dispatch) return true;
+  const { $from } = state.selection;
+  const list = $from.node(depth);
+  const listPos = $from.before(depth);
+  const tr = state.tr;
+  list.forEach((item, offset) => {
+    if (item.type.name !== "list_item") return;
+    tr.setNodeMarkup(listPos + 1 + offset, undefined, { ...item.attrs, checked });
+  });
+  dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /**
  * 列表切换：在目标列表内再次执行时提升列表项退出列表；
  * 在另一种列表内直接替换列表类型；不在列表内则包裹成目标列表。
@@ -53,63 +94,73 @@ export function toggleList(listTypeName: ListTypeName): Command {
     const listType = markdownSchema.nodes[listTypeName];
     const itemType = markdownSchema.nodes["list_item"];
     if (!listType || !itemType) return false;
+    const depth = currentListDepth(state);
     const current = currentList(state);
-    if (current === listTypeName) {
+    if (depth !== null && current === listTypeName) {
+      if (listTypeName === "bullet_list" && isTaskListAt(state, depth)) {
+        return setListChecked(state, dispatch, depth, null);
+      }
       return liftListItem(itemType)(state, dispatch);
     }
-    if (current) {
+    if (depth !== null && current) {
       if (!dispatch) return true;
       const { $from } = state.selection;
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        const node = $from.node(depth);
-        if (node.type.name !== current) continue;
-        const attrs =
-          listTypeName === "ordered_list"
-            ? { nodeId: node.attrs["nodeId"] ?? null, start: 1 }
-            : { nodeId: node.attrs["nodeId"] ?? null };
-        dispatch(state.tr.setNodeMarkup($from.before(depth), listType, attrs));
-        return true;
-      }
+      const node = $from.node(depth);
+      const attrs =
+        listTypeName === "ordered_list"
+          ? { nodeId: node.attrs["nodeId"] ?? null, start: 1 }
+          : { nodeId: node.attrs["nodeId"] ?? null };
+      const tr = state.tr.setNodeMarkup($from.before(depth), listType, attrs);
+      node.forEach((item, offset) => {
+        if (item.type.name === "list_item" && typeof item.attrs["checked"] === "boolean") {
+          tr.setNodeMarkup($from.before(depth) + 1 + offset, undefined, { ...item.attrs, checked: null });
+        }
+      });
+      dispatch(tr.scrollIntoView());
+      return true;
     }
     return wrapInList(listType)(state, dispatch);
   };
 }
 
-/** 当前列表项是否为任务项。 */
-function inTaskItem(state: EditorState): boolean {
-  const { $from } = state.selection;
-  for (let depth = $from.depth; depth > 0; depth -= 1) {
-    const node = $from.node(depth);
-    if (node.type.name === "list_item") return typeof node.attrs["checked"] === "boolean";
-  }
-  return false;
-}
-
-/** 任务列表切换：列表项内切换勾选状态；非列表段落先转为任务项。 */
+/** 任务列表切换：在普通无序列表与任务列表之间转换整份列表。 */
 export function toggleTaskList(): Command {
   return (state, dispatch) => {
     const bulletList = markdownSchema.nodes["bullet_list"];
-    const itemType = markdownSchema.nodes["list_item"];
-    if (!bulletList || !itemType) return false;
-    const { $from } = state.selection;
-    for (let depth = $from.depth; depth > 0; depth -= 1) {
-      const node = $from.node(depth);
-      if (node.type.name !== "list_item") continue;
-      if (!dispatch) return true;
-      const checked = typeof node.attrs["checked"] === "boolean" ? null : false;
-      dispatch(state.tr.setNodeMarkup($from.before(depth), undefined, { ...node.attrs, checked }));
-      return true;
+    if (!bulletList) return false;
+    const depth = currentListDepth(state);
+    if (depth === null) {
+      return wrapInList(bulletList)(state, (tr) => {
+        const $pos = tr.selection.$from;
+        for (let listDepth = $pos.depth; listDepth > 0; listDepth -= 1) {
+          const node = $pos.node(listDepth);
+          if (node.type.name !== "list_item") continue;
+          tr.setNodeMarkup($pos.before(listDepth), undefined, { ...node.attrs, checked: false });
+          break;
+        }
+        dispatch?.(tr.scrollIntoView());
+      });
     }
-    return wrapInList(bulletList)(state, (tr) => {
-      const $pos = tr.selection.$from;
-      for (let depth = $pos.depth; depth > 0; depth -= 1) {
-        const node = $pos.node(depth);
-        if (node.type.name !== "list_item") continue;
-        tr.setNodeMarkup($pos.before(depth), undefined, { ...node.attrs, checked: false });
-        break;
-      }
-      dispatch?.(tr.scrollIntoView());
+    if (!dispatch) return true;
+    const { $from } = state.selection;
+    const list = $from.node(depth);
+    const listPos = $from.before(depth);
+    // 纯任务列表 → 取消整份列表任务态；其他列表 → 整份转为任务列表，
+    // 已勾选的任务项保留勾选状态，普通项重置为未完成。
+    const toTask = !isTaskListAt(state, depth);
+    const tr = state.tr;
+    if (list.type.name !== "bullet_list") {
+      tr.setNodeMarkup(listPos, bulletList, { nodeId: list.attrs["nodeId"] ?? null });
+    }
+    const nextList = tr.doc.nodeAt(listPos);
+    nextList?.forEach((item, offset) => {
+      if (item.type.name !== "list_item") return;
+      const wasChecked = item.attrs["checked"];
+      const checked = !toTask ? null : typeof wasChecked === "boolean" ? wasChecked : false;
+      tr.setNodeMarkup(listPos + 1 + offset, undefined, { ...item.attrs, checked });
     });
+    dispatch(tr.scrollIntoView());
+    return true;
   };
 }
 
@@ -345,9 +396,9 @@ export class BlockToolbar {
 
     // 列表
     const listGroup = this.addGroup();
-    this.addAction(listGroup, TOOLBAR_ICONS.bulletList, t("无序列表"), toggleList("bullet_list"), (state) => currentList(state) === "bullet_list");
+    this.addAction(listGroup, TOOLBAR_ICONS.bulletList, t("无序列表"), toggleList("bullet_list"), (state) => currentList(state) === "bullet_list" && !inTaskList(state));
     this.addAction(listGroup, TOOLBAR_ICONS.orderedList, t("有序列表"), toggleList("ordered_list"), (state) => currentList(state) === "ordered_list");
-    this.addAction(listGroup, TOOLBAR_ICONS.taskList, t("任务列表"), toggleTaskList(), inTaskItem);
+    this.addAction(listGroup, TOOLBAR_ICONS.taskList, t("任务列表"), toggleTaskList(), inTaskList);
 
     // 块结构
     const blockGroup = this.addGroup();

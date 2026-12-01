@@ -12,7 +12,7 @@ Panda Live is a local-first desktop document editor. It keeps source and rendere
 - **Git workflow** — the sidebar's Git tab has Changes / History / Compare views: stage, unstage, commit and amend, switch and create branches, pull / push, ahead/behind badges, and file-level comparison between any two commits (or a commit and the working tree). Pull strategy, network timeout, auto-refresh and the default diff baseline are configurable under **Settings → Git**.
 - **Markdown pipeline** — GFM, front matter, math (KaTeX), syntax highlighting (Shiki), MyST directives (tab-set / grid), and sanitized HTML.
 - **LaTeX preview** — compile with Tectonic, latexmk or xelatex; diagnostics are collected in the Problems panel.
-- **Diagrams** — PlantUML and Mermaid preview with caching, theme support and a zoomable viewer: standalone files and diagrams embedded in Markdown zoom via the toolbar or Ctrl +/- and Ctrl+wheel, with a reset to natural width.
+- **Diagrams** — PlantUML and Mermaid preview with caching, theme support and a zoomable viewer: standalone files and diagrams embedded in Markdown zoom via the toolbar or Ctrl +/- and Ctrl+wheel, with **Default view** always returning to 100%.
 - **Image preview** — PNG, APNG, JPEG/JFIF, GIF, WebP, BMP, ICO and AVIF open read-only with the same zoomable viewer.
 - **Bilingual UI** — Chinese and English, switchable at runtime.
 - **Appearance themes** — Light, Dark and eight gradient frosted-glass themes, with matching editor, preview, dialogs, menus and custom tooltips.
@@ -48,6 +48,8 @@ Choose a theme under **Settings → Appearance → Theme**:
 - **Gradient glass**: Deep sea blue, Morning mist blue, Forest green, Mint green, Dark amber, Light wheat, Crimson, Sakura pink
 
 Frosted-glass themes map to light or dark colors for code highlighting, diagrams, PDF rendering and HTML / PDF export. In-app dialogs, menus and custom tooltips follow the selected theme; native file dialogs remain OS-controlled and follow its light or dark appearance.
+
+Embedded images and PlantUML/Mermaid SVG in Markdown default to a maximum width of 50% of the content area. Change **Markdown image max width** between 30% and 100% for preview, split view and WYSIWYG; smaller content keeps its natural size. The shared zoom viewer opens in fit-to-width or 100% mode according to **Fit previews to width**, and **Default view** always returns to 100%. HTML / PDF export follows the image width setting. Saving Settings closes the dialog.
 
 ## Getting started
 

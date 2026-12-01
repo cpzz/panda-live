@@ -107,6 +107,18 @@ test("M38：WYSIWYG 格式工具栏与斜杠命令", async () => {
     await page.locator('.block-toolbar-button[data-tip="有序列表"]').click();
     await expect(editor.locator("ol li")).toHaveCount(2);
 
+    const bulletButton = page.locator('.block-toolbar-button[data-tip="无序列表"]');
+    const taskButton = page.locator('.block-toolbar-button[data-tip="任务列表"]');
+    await taskButton.click();
+    await expect(editor.locator("ul li.task-item")).toHaveCount(2);
+    await expect(taskButton).toHaveAttribute("aria-pressed", "true");
+    await expect(bulletButton).toHaveAttribute("aria-pressed", "false");
+    await bulletButton.click();
+    await expect(editor.locator("li.task-item")).toHaveCount(0);
+    await expect(editor.locator("ul li")).toHaveCount(2);
+    await expect(bulletButton).toHaveAttribute("aria-pressed", "true");
+    await expect(taskButton).toHaveAttribute("aria-pressed", "false");
+
     // P0：行内输入规则自动转换粗体、删除线与行内代码。
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
@@ -146,22 +158,29 @@ test("M38：WYSIWYG 格式工具栏与斜杠命令", async () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("- [ ] 支持语法高亮");
     await expect(editor.locator('li.task-item[data-checked="false"]')).toHaveCount(1);
+    const taskListItemCount = await editor.locator("ul li").count();
     const taskBox = await editor.locator("li.task-item").first().boundingBox();
     if (!taskBox) throw new Error("任务项未渲染");
     await page.mouse.click(taskBox.x - 10, taskBox.y + 8);
     await expect(editor.locator('li.task-item[data-checked="true"]')).toHaveCount(1);
-    // 工具栏「任务列表」再次点击取消任务态，回到普通列表项。
-    await page.locator('.block-toolbar-button[data-tip="任务列表"]').click();
+    // 工具栏「任务列表」再次点击：混合列表（普通项 + 任务项）整份转为任务列表。
+    await taskButton.click();
+    await expect(editor.locator("li.task-item")).toHaveCount(taskListItemCount);
+    await expect(taskButton).toHaveAttribute("aria-pressed", "true");
+    // 纯任务列表再点击：整份取消任务态。
+    await taskButton.click();
     await expect(editor.locator("li.task-item")).toHaveCount(0);
-    await page.locator('.block-toolbar-button[data-tip="任务列表"]').click();
-    await expect(editor.locator('li.task-item[data-checked="false"]')).toHaveCount(1);
+    await expect(taskButton).toHaveAttribute("aria-pressed", "false");
+    // 普通列表点击：整份转为任务列表，默认未完成。
+    await taskButton.click();
+    await expect(editor.locator('li.task-item[data-checked="false"]')).toHaveCount(taskListItemCount);
     // 勾选后按 Enter：新建的任务项为未完成。
     await page.mouse.click(taskBox.x - 10, taskBox.y + 8);
     await expect(editor.locator('li.task-item[data-checked="true"]')).toHaveCount(1);
     await page.keyboard.press("Enter");
     await page.keyboard.type("支持更多语言");
-    await expect(editor.locator("li.task-item")).toHaveCount(2);
-    await expect(editor.locator('li.task-item[data-checked="false"]')).toHaveCount(1);
+    await expect(editor.locator("li.task-item")).toHaveCount(taskListItemCount + 1);
+    await expect(editor.locator('li.task-item[data-checked="false"]')).toHaveCount(taskListItemCount);
 
     // 代码块：输入 ```js 回车创建并带上语言；右上角可切换语言，Tab 缩进两格。
     await page.keyboard.press("Control+End");
@@ -512,7 +531,7 @@ test("M38：粘贴 Markdown 文本与图片", async () => {
       .locator('input[type="checkbox"]')
       .check();
     await page.locator(".modal-footer").getByRole("button", { name: "保存", exact: true }).click();
-    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "设置" })).toHaveCount(0);
 
     // 纯文本按 Markdown 解析：两行列表变为列表项。
     await editor.locator("p").last().click();

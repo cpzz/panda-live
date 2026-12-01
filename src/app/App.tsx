@@ -64,17 +64,17 @@ import { StatusZoomSlotContext, StatusZoomToolbar } from "./status-zoom-slot";
 import {
   DiagramZoomToolbar,
   DiagramViewerDialog,
-  DIAGRAM_ZOOM_MAX,
-  DIAGRAM_ZOOM_MIN,
   diagramViewerWidth,
   useDiagramZoomShortcuts,
-  useFitWidthResize,
-  zoomToContain,
-  zoomToFitWidth,
 } from "./DiagramViewerDialog";
-import { claimAutoFit, usePreviewZoomMemory } from "./zoom-memory";
+import { usePreviewZoomMemory, usePreviewZoomSync } from "./zoom-memory";
 import { svgNaturalWidth } from "../render/diagram/sanitize";
-import { DIAGRAM_OPEN_EVENT } from "../render/markdown/diagram-preview";
+import {
+  DIAGRAM_OPEN_EVENT,
+  IMAGE_OPEN_EVENT,
+  VIEWER_OPEN_EVENT,
+  type ViewerOpenDetail,
+} from "../shared/viewer-events";
 import { PerformanceOverlay } from "./PerformanceOverlay";
 import { ProblemPanel } from "./ProblemPanel";
 import { SettingsDialog } from "./SettingsDialog";
@@ -462,14 +462,8 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
   const [svg, setSvg] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState(currentDiagramTheme);
-  // 独立图表预览的缩放：会话级，不落盘；100% = 自然尺寸。
-  // Automatic fitting runs once; fit-to-width follows viewport resizes.
+  // 独立图表预览的缩放：会话级记忆，模式与「图表适配宽度」设置同步（见 usePreviewZoomSync）。
   const bodyRef = useRef<HTMLDivElement>(null);
-  // 缩放比例会话级记忆：切走切回恢复原比例；自动适配用 claimAutoFit 保证一次会话只适配一次。
-  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
-    document.id,
-    100,
-  );
   const kind = document.format === "mermaid" ? "mermaid" : "plantuml";
   const requestId = `preview:${document.id}`;
 
@@ -510,39 +504,20 @@ function DiagramPreviewPane({ document, enabled }: { document: DocumentState; en
   }, [document.id, error, enabled]);
 
   const natural = useMemo(() => (svg ? svgNaturalWidth(svg) : 0), [svg]);
-
+  const { zoom, setZoom, mode, applyDefault, applyFitWidth, markManual } = usePreviewZoomSync(
+    document.id,
+    natural,
+    bodyRef,
+  );
   const changeZoom = useCallback(
     (value: number): void => {
       markManual();
       setZoom(value);
     },
-    [markManual],
+    [markManual, setZoom],
   );
-  /** 默认显示：自然尺寸容纳在视口内（超过才缩小，不放大）。 */
-  const applyDefault = useCallback((): void => {
-    const percent = zoomToContain(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markDefault();
-  }, [natural, markDefault]);
   // 图表/图片缩放快捷键：仅在支持缩放的显示里生效；Ctrl+0 与「默认显示」一致。
   useDiagramZoomShortcuts(zoom, changeZoom, { onReset: applyDefault });
-
-  /** 打开文档时的自动适配（设置项）：与默认显示一致，只缩小不放宽。 */
-  const applyAutoFit = useCallback((): void => applyDefault(), [applyDefault]);
-  /** 页宽显示：按视口可用宽度铺满内容（小图也会放大）。 */
-  const applyFitWidth = useCallback((): void => {
-    const percent = zoomToFitWidth(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markFitWidth();
-  }, [natural, markFitWidth]);
-  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
-
-  // 每个文档首图渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
-  useEffect(() => {
-    if (natural <= 0) return;
-    if (!settingsStore.getState().appearance.diagramFitWidth) return;
-    if (claimAutoFit(document.id)) applyAutoFit();
-  }, [document.id, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
 
@@ -588,11 +563,7 @@ function svgDataUrl(source: string): string {
 function SvgPreviewPane({ document, enabled }: { document: DocumentState; enabled: boolean }) {
   const [src, setSrc] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // 缩放比例会话级记忆：切走切回恢复原比例。
-  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
-    document.id,
-    100,
-  );
+  // 缩放比例会话级记忆：切走切回恢复原比例，模式随设置同步。
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -613,38 +584,20 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
     () => (document.content.trim() ? svgNaturalWidth(document.content) : 0),
     [document.content],
   );
+  const { zoom, setZoom, mode, applyDefault, applyFitWidth, markManual } = usePreviewZoomSync(
+    document.id,
+    natural,
+    bodyRef,
+  );
   const changeZoom = useCallback(
     (value: number): void => {
       markManual();
       setZoom(value);
     },
-    [markManual],
+    [markManual, setZoom],
   );
-  /** 默认显示：自然尺寸容纳在视口内（超过才缩小，不放大）。 */
-  const applyDefault = useCallback((): void => {
-    const percent = zoomToContain(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markDefault();
-  }, [natural, markDefault]);
   // 图片视图缩放快捷键：仅在支持缩放的显示里生效；Ctrl+0 与「默认显示」一致。
   useDiagramZoomShortcuts(zoom, changeZoom, { onReset: applyDefault });
-
-  /** 打开文档时的自动适配（设置项）：与默认显示一致，只缩小不放宽。 */
-  const applyAutoFit = useCallback((): void => applyDefault(), [applyDefault]);
-  /** 页宽显示：按视口可用宽度铺满内容（小图也会放大）。 */
-  const applyFitWidth = useCallback((): void => {
-    const percent = zoomToFitWidth(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markFitWidth();
-  }, [natural, markFitWidth]);
-  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
-
-  // 每个文档首次渲染后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖。
-  useEffect(() => {
-    if (natural <= 0) return;
-    if (!settingsStore.getState().appearance.diagramFitWidth) return;
-    if (claimAutoFit(document.id)) applyAutoFit();
-  }, [document.id, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
 
@@ -866,11 +819,7 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
   const [src, setSrc] = useState("");
   const [natural, setNatural] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // 缩放比例会话级记忆（键用文档路径，图片文件预览无稳定 id）。
-  const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
-    document.path,
-    100,
-  );
+  // 缩放比例会话级记忆（键用文档路径，图片文件预览无稳定 id），模式随设置同步。
   const bodyRef = useRef<HTMLDivElement>(null);
   const path = document.path;
 
@@ -896,36 +845,18 @@ function ImagePreviewPane({ document }: { document: DocumentState }) {
     };
   }, [path, document.mtimeMs]);
 
+  const { zoom, setZoom, mode, applyDefault, applyFitWidth, markManual } = usePreviewZoomSync(
+    document.path,
+    natural,
+    bodyRef,
+  );
   const changeZoom = useCallback(
     (value: number): void => {
       markManual();
       setZoom(value);
     },
-    [markManual],
+    [markManual, setZoom],
   );
-  /** 默认显示：自然尺寸容纳在视口内（超过才缩小，不放大）。 */
-  const applyDefault = useCallback((): void => {
-    const percent = zoomToContain(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markDefault();
-  }, [natural, markDefault]);
-
-  /** 打开文档时的自动适配（设置项）：与默认显示一致，只缩小不放宽。 */
-  const applyAutoFit = useCallback((): void => applyDefault(), [applyDefault]);
-  /** 页宽显示：按视口可用宽度铺满内容（小图也会放大）。 */
-  const applyFitWidth = useCallback((): void => {
-    const percent = zoomToFitWidth(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
-    markFitWidth();
-  }, [natural, markFitWidth]);
-  useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
-
-  // 每个文档加载后按「设置 → 外观 → 图表适配宽度」自动适配一次；已适配过则不再覆盖用户比例。
-  useEffect(() => {
-    if (natural <= 0) return;
-    if (!settingsStore.getState().appearance.diagramFitWidth) return;
-    if (claimAutoFit(document.path)) applyAutoFit();
-  }, [document.path, natural, applyAutoFit]);
 
   const width = natural > 0 ? diagramViewerWidth(natural, zoom) : undefined;
   // 图片缩放快捷键：仅在支持缩放的显示里生效；Ctrl+0 与「默认显示」一致。
@@ -1517,7 +1448,9 @@ export function App() {
   // 「放大查看」对话框：承载内嵌图表块的放大视图；svg 已由图表服务消毒。
   const [diagramViewer, setDiagramViewer] = useState<{
     id: number;
-    svg: string;
+    svg?: string;
+    imageSrc?: string;
+    imageAlt?: string;
     title: string;
   } | null>(null);
   const diagramViewerSeq = useRef(0);
@@ -1596,20 +1529,43 @@ export function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // 内嵌图表块（预览与 WYSIWYG）通过窗口事件请求打开放大查看对话框。
+  // 内嵌图表与图片统一通过窗口事件请求打开放大查看对话框。
+  // 同时监听旧事件名：HMR 热更新时新旧模块可能短暂共存，避免点击按钮无响应。
   useEffect(() => {
     const onOpen = (event: Event): void => {
-      const svg = (event as CustomEvent<{ svg?: string }>).detail?.svg;
-      if (!svg) return;
+      const raw = (event as CustomEvent).detail as unknown;
+      if (!raw || typeof raw !== "object") return;
+      const data = raw as Record<string, unknown>;
+      let detail: ViewerOpenDetail | null = null;
+      if (data["kind"] === "svg" && typeof data["svg"] === "string") {
+        detail = { kind: "svg", svg: data["svg"] };
+      } else if (data["kind"] === "image" && typeof data["src"] === "string") {
+        detail = { kind: "image", src: data["src"], alt: typeof data["alt"] === "string" ? data["alt"] : undefined };
+      } else if (typeof data["svg"] === "string" && data["svg"]) {
+        detail = { kind: "svg", svg: data["svg"] };
+      } else if (typeof data["src"] === "string" && data["src"]) {
+        detail = { kind: "image", src: data["src"], alt: typeof data["alt"] === "string" ? data["alt"] : undefined };
+      }
+      if (!detail) return;
       diagramViewerSeq.current += 1;
-      setDiagramViewer({
+      const next = {
         id: diagramViewerSeq.current,
-        svg,
         title: activeRef.current?.name ?? "",
-      });
+      };
+      if (detail.kind === "svg") {
+        setDiagramViewer({ ...next, svg: detail.svg });
+      } else {
+        setDiagramViewer({ ...next, imageSrc: detail.src, imageAlt: detail.alt });
+      }
     };
+    window.addEventListener(VIEWER_OPEN_EVENT, onOpen);
     window.addEventListener(DIAGRAM_OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(DIAGRAM_OPEN_EVENT, onOpen);
+    window.addEventListener(IMAGE_OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener(VIEWER_OPEN_EVENT, onOpen);
+      window.removeEventListener(DIAGRAM_OPEN_EVENT, onOpen);
+      window.removeEventListener(IMAGE_OPEN_EVENT, onOpen);
+    };
   }, []);
 
   const conflict = state.conflict;
@@ -2096,7 +2052,10 @@ export function App() {
       const { buildDocumentHtml, chooseHtmlSavePath, writeHtmlFile } = await import("../services/export-service");
       const savedPath = await chooseHtmlSavePath(doc);
       if (!savedPath) return; // 用户取消另存
-      const html = await buildDocumentHtml(doc, { theme: exportTheme() });
+      const html = await buildDocumentHtml(doc, {
+        theme: exportTheme(),
+        markdownImageMaxWidth: settingsRef.current.appearance.markdownImageMaxWidth,
+      });
       await writeHtmlFile(savedPath, html);
       manager.showNotice("info", t("已导出 HTML：{0}", savedPath));
     } catch (reason) {
@@ -2119,7 +2078,10 @@ export function App() {
       });
       if (!ref) return; // 用户取消另存
       const { buildDocumentHtml } = await import("../services/export-service");
-      const html = await buildDocumentHtml(doc, { theme: exportTheme() });
+      const html = await buildDocumentHtml(doc, {
+        theme: exportTheme(),
+        markdownImageMaxWidth: settingsRef.current.appearance.markdownImageMaxWidth,
+      });
       const result = await window.panda.export.pdf({ html, path: ref.path });
       manager.showNotice("info", t("已导出 PDF：{0}", result.path));
     } catch (reason) {
@@ -3640,6 +3602,7 @@ export function App() {
           manager.setAutoSave(next.editor.autoSave);
           manager.setSaveEol(next.editor.eol);
           void settingsStore.update(next).then(() => {
+            setSettingsOpen(false);
             if (!gitCommandChanged) return;
             // Git 命令变更后重新尝试 Git 基线，而不是停留在「上次保存」。
             const id = activeRef.current?.id;
@@ -3669,6 +3632,8 @@ export function App() {
         <DiagramViewerDialog
           key={diagramViewer.id}
           svg={diagramViewer.svg}
+          imageSrc={diagramViewer.imageSrc}
+          imageAlt={diagramViewer.imageAlt}
           title={diagramViewer.title}
           onClose={() => setDiagramViewer(null)}
         />

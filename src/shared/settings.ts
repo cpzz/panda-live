@@ -67,10 +67,12 @@ export interface Settings {
     /** 编辑器正文字号（px） */
     fontSize: number;
     /**
-     * 图表适配宽度：勾选时打开图表预览/放大查看窗口自动适配面板宽度（工具栏按钮可重新适配）；
-     * 取消后按图表自然宽度显示。图表不跟随内容宽度百分比。
+     * 图表适配宽度：勾选时打开图片类文件预览/放大查看窗口自动适配面板宽度（工具栏按钮可重新适配）；
+     * 取消后按自然宽度显示。不影响 Markdown 内嵌图片/图表的正文宽度。
      */
     diagramFitWidth: boolean;
+    /** Markdown 预览/分栏/所见即所得中内嵌图片与 PlantUML/Mermaid 渲染 SVG 的最大宽度（内容区百分比）。 */
+    markdownImageMaxWidth: number;
     /** 界面语言；默认中文，可切换英文或跟随系统。 */
     language: LanguagePreference;
   };
@@ -136,7 +138,7 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: SETTINGS_SCHEMA_VERSION,
-  appearance: { theme: "light", fontSize: 15, diagramFitWidth: true, language: "zh" },
+  appearance: { theme: "light", fontSize: 15, diagramFitWidth: true, markdownImageMaxWidth: 50, language: "zh" },
   editor: {
     autoSave: true,
     tabSize: 2,
@@ -210,6 +212,12 @@ export function mergeSettings(raw: unknown): Settings {
           typeof appearance.diagramFitWidth === "boolean"
             ? appearance.diagramFitWidth
             : DEFAULT_SETTINGS.appearance.diagramFitWidth,
+        markdownImageMaxWidth: pickNumber(
+          appearance.markdownImageMaxWidth,
+          DEFAULT_SETTINGS.appearance.markdownImageMaxWidth,
+          30,
+          100,
+        ),
         language: pickEnum(
           appearance.language,
           ["system", "zh", "en"] as const,

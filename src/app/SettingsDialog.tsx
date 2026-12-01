@@ -47,7 +47,7 @@ function describePlatform(platform: string): string {
   return platform;
 }
 
-/** 设置对话框：左侧分类导航 + 右侧内容面板；保存写盘不关闭窗口。见 doc/design.md §15.3。 */
+/** 设置对话框：左侧分类导航 + 右侧内容面板；保存写盘后关闭窗口。见 doc/design.md §15.3。 */
 export function SettingsDialog({
   open,
   settings,
@@ -169,6 +169,23 @@ export function SettingsDialog({
                   />
                 </label>
                 <label className="settings-row">
+                  <span>{t("Markdown 图片最大宽度")}</span>
+                  <span className="settings-inline">
+                    <input
+                      type="number"
+                      min={30}
+                      max={100}
+                      step={5}
+                      value={draft.appearance.markdownImageMaxWidth}
+                      onChange={(event) => patch("appearance", { markdownImageMaxWidth: Number(event.target.value) })}
+                    />
+                    <span className="settings-suffix">%</span>
+                  </span>
+                </label>
+                <p className="settings-note">
+                  {t("Markdown 预览、分栏与所见即所得中的内嵌图片及 PlantUML/Mermaid 渲染 SVG 超过内容区宽度的该比例时按比例缩小；小于该宽度时保持原始尺寸。HTML / PDF 导出遵循同一设置。")}
+                </p>
+                <label className="settings-row">
                   <span>{t("图表适配宽度")}</span>
                   <input
                     type="checkbox"
@@ -177,7 +194,7 @@ export function SettingsDialog({
                   />
                 </label>
                 <p className="settings-note">
-                  {t("勾选时打开独立图表预览或「放大查看」窗口时自动适配面板宽度（工具栏按钮可随时重新适配）；取消后按图表自然宽度显示，超出部分横向滚动。图表不跟随内容宽度百分比。")}
+                  {t("勾选时打开图片类型文件预览或「放大查看」窗口自动适配面板宽度（工具栏按钮可随时重新适配）；取消后按自然宽度显示，超出部分横向滚动。内嵌图片/图表宽度由「Markdown 图片最大宽度」控制。")}
                 </p>
               </>
             )}

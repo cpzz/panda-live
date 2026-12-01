@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import { copyText } from "../utils/clipboard";
 import { resolveRelativePath } from "../utils/paths";
 import { confirmDialog } from "../services/confirm-dialog";
+import { attachViewerExpandButton } from "../shared/viewer-events";
 
 /** 复制按钮图标：与全局线性图标（Lucide）风格一致。 */
 const COPY_ICON =
@@ -55,6 +56,26 @@ function attachCopyButtons(host: HTMLElement, withDiff: boolean): void {
       });
     });
     wrapper.append(button);
+  }
+}
+
+/**
+ * 内嵌图片放大入口：与图表块一致，右上角悬停按钮；点击图片本身不再放大。
+ * 包裹层承担宽度约束与定位上下文，按钮在点击时才读取当前 img（相对路径异步解析、
+ * 大图占位替换后 img 节点会变化）。重复调用幂等。
+ */
+function attachImageExpandButtons(host: HTMLElement): void {
+  for (const image of [...host.querySelectorAll("img")]) {
+    if (image.parentElement?.classList.contains("image-viewer-host")) continue;
+    const wrapper = globalThis.document.createElement("span");
+    wrapper.className = "image-viewer-host";
+    image.replaceWith(wrapper);
+    wrapper.append(image);
+    attachViewerExpandButton(wrapper, () => {
+      const current = wrapper.querySelector("img");
+      const src = current?.currentSrc || current?.src;
+      return src ? { kind: "image", src, alt: current.alt } : null;
+    });
   }
 }
 
@@ -172,6 +193,12 @@ export function RenderedMarkdown({
       cancelled = true;
     };
   }, [html, filePath]);
+
+  // 图片放大入口：与图表块统一为右上角悬停按钮，点击图片本身不再放大。
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host) attachImageExpandButtons(host);
+  }, [html]);
 
   // 预览增强：图表围栏替换为 SVG，代码块高亮，再应用差异装饰与复制按钮。见 §10.3、§14.2、§21.5。
   useEffect(() => {

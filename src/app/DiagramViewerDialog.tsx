@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -16,6 +17,8 @@ import { Icon } from "./icons";
 /** 图表/图片缩放范围（百分比）；100% = 自然尺寸，这是缩放基准。 */
 export const DIAGRAM_ZOOM_MIN = 30;
 export const DIAGRAM_ZOOM_MAX = 1000;
+/** 图片/图表类视图的「默认显示」= 100% 自然尺寸；PDF/Office 仍按容纳语义计算。 */
+export const DIAGRAM_ZOOM_DEFAULT = 100;
 const ZOOM_STEP = 10;
 
 export function clampDiagramZoom(value: number): number {
@@ -57,15 +60,18 @@ export function useFitWidthResize(
   }, [viewportRef, mode, contentKey]);
 }
 
-/** 预览缩放模式：新页面从「默认显示」开始，文档标识变化时自动重置。 */
-export function usePreviewZoomMode(resetKey?: unknown): {
+/** 预览缩放模式：新页面按初始模式开始，文档标识变化时重置。 */
+export function usePreviewZoomMode(
+  resetKey?: unknown,
+  initialMode: PreviewZoomMode = "default",
+): {
   mode: PreviewZoomMode;
   markDefault(): void;
   markFitWidth(): void;
   markManual(): void;
 } {
-  const [mode, setMode] = useState<PreviewZoomMode>("default");
-  useEffect(() => setMode("default"), [resetKey]);
+  const [mode, setMode] = useState<PreviewZoomMode>(initialMode);
+  useEffect(() => setMode(initialMode), [resetKey, initialMode]);
   const markDefault = useCallback(() => setMode("default"), []);
   const markFitWidth = useCallback(() => setMode("fit-width"), []);
   const markManual = useCallback(() => setMode("manual"), []);
@@ -205,7 +211,7 @@ export interface DiagramZoomControls {
   /** 缩放百分比；100 = 自然尺寸。 */
   zoom: number;
   onZoomChange(zoom: number): void;
-  /** 默认显示（一次性动作）：基准宽度不超过视口时 100%，超过时缩小到刚好不溢出（不放大）。 */
+  /** 默认显示（一次性动作）：由调用方定义；图片/图表类视图为 100% 自然尺寸，PDF/Office 仍为容纳显示。 */
   onFit(): void;
   /** Fit to width follows viewport size changes. */
   onFitWidth(): void;
@@ -338,8 +344,12 @@ export function DiagramZoomToolbar({
 }
 
 interface DiagramViewerDialogProps {
-  /** 已消毒的 SVG 字符串；由图表服务统一产出。 */
-  svg: string;
+  /** 已消毒的 SVG 字符串；与 imageSrc 二选一。 */
+  svg?: string;
+  /** 内嵌图片的加载地址；与 svg 二选一。 */
+  imageSrc?: string;
+  /** 内嵌图片的替代文本（markdown alt）；缺省时回退到标题。 */
+  imageAlt?: string;
   /** 对话框标题（通常为文档名）。 */
   title: string;
   onClose(): void;
@@ -347,45 +357,71 @@ interface DiagramViewerDialogProps {
 
 /**
  * 「放大查看」对话框：应用内模态窗口，可拖拽调整大小、可最大化。
- * Zoom uses natural size; automatic fitting runs once, while fit-to-width follows viewport resizes.
+ * 打开时按「图表适配宽度」设置进入默认显示或页宽显示模式；页宽模式随视口变化重新适配，
+ * 手动缩放后停止自动适配；「默认显示」固定回到 100% 自然尺寸。
  */
-export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialogProps) {
+export function DiagramViewerDialog({ svg, imageSrc, imageAlt, title, onClose }: DiagramViewerDialogProps) {
   const dialogRef = useFocusTrap(true);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(100);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(DIAGRAM_ZOOM_DEFAULT);
+  const [imageNaturalWidth, setImageNaturalWidth] = useState(0);
+  /** 拖拽平移偏移；缩放/默认显示/页宽显示时复位，避免图片被移出视口后无法恢复。 */
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
+  // 打开瞬间读取设置：勾选「图表适配宽度」→ 页宽显示模式；否则 → 默认显示模式。
+  const [fitWidthOnOpen] = useState(() => settingsStore.getState().appearance.diagramFitWidth);
   const [maximized, setMaximized] = useState(true);
-  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(svg);
-  const natural = useMemo(() => svgNaturalWidth(svg), [svg]);
+  const contentKey = imageSrc ?? svg ?? "";
+  const { mode, markDefault, markFitWidth, markManual } = usePreviewZoomMode(
+    contentKey,
+    fitWidthOnOpen ? "fit-width" : "default",
+  );
+  const natural = useMemo(
+    () => imageSrc ? imageNaturalWidth : svgNaturalWidth(svg ?? ""),
+    [imageSrc, svg, imageNaturalWidth],
+  );
+  /** 自然尺寸缺失时（图片未触发 onLoad / 部分 SVG 无固定宽度），按实际渲染宽度反推基准。 */
+  const baseWidth = useCallback((): number => {
+    if (natural > 0) return natural;
+    const measured = measuredBaseWidth(contentRef.current, zoom / 100);
+    return measured && measured > 0 ? measured : 0;
+  }, [natural, zoom]);
   const changeZoom = useCallback(
     (value: number): void => {
+      setOffset({ x: 0, y: 0 });
       markManual();
       setZoom(value);
     },
     [markManual],
   );
-  /** 默认显示：自然尺寸容纳在对话框视口内（超过才缩小，不放大）。 */
+  /** 默认显示：固定回到 100% 自然尺寸；超宽内容靠拖拽或滚动查看。 */
   const applyDefault = useCallback((): void => {
-    const percent = zoomToContain(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
+    setOffset({ x: 0, y: 0 });
+    setZoom(DIAGRAM_ZOOM_DEFAULT);
     markDefault();
-  }, [natural, markDefault]);
+  }, [markDefault]);
   // 对话框独占缩放快捷键；Ctrl+0 与「默认显示」一致。
   useDiagramZoomShortcuts(zoom, changeZoom, { capture: true, onReset: applyDefault });
 
-  /** 打开对话框时的自动适配（设置项）：与默认显示一致，只缩小不放宽。 */
-  const applyAutoFit = useCallback((): void => applyDefault(), [applyDefault]);
   /** 页宽显示：按视口可用宽度铺满内容（小图也会放大）。 */
   const applyFitWidth = useCallback((): void => {
-    const percent = zoomToFitWidth(bodyRef.current, natural, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX);
-    if (percent !== null) setZoom(percent);
+    setOffset({ x: 0, y: 0 });
+    const base = baseWidth();
+    const percent = base > 0 ? zoomToFitWidth(bodyRef.current, base, DIAGRAM_ZOOM_MIN, DIAGRAM_ZOOM_MAX) : 100;
+    setZoom(percent ?? 100);
     markFitWidth();
-  }, [natural, markFitWidth]);
+  }, [baseWidth, markFitWidth]);
+  // 勾选「图表适配宽度」时模式初始即为 fit-width，此 hook 在挂载/自然宽度就绪时各适配一次，
+  // 并随视口尺寸变化重新适配；手动缩放后模式变 manual，自动适配即停止。
   useFitWidthResize(bodyRef, mode, applyFitWidth, natural);
-
-  // 打开时按「设置 → 外观 → 图表适配宽度」自动适配一次。
-  useEffect(() => {
-    if (natural > 0 && settingsStore.getState().appearance.diagramFitWidth) applyAutoFit();
-  }, [natural, applyAutoFit]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -395,6 +431,37 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  /** 鼠标拖拽平移：按住内容拖动，双击复位；缩放类操作也会复位。 */
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseX: offset.x,
+      baseY: offset.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setOffset({
+      x: drag.baseX + event.clientX - drag.startX,
+      y: drag.baseY + event.clientY - drag.startY,
+    });
+  };
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
       <div
@@ -402,12 +469,12 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
         className={`modal diagram-viewer-modal${maximized ? " maximized" : ""}`}
         role="dialog"
         aria-modal="true"
-        aria-label={t("图表查看")}
+        aria-label={imageSrc ? t("图片查看") : t("图表查看")}
         style={maximized ? { width: "100vw", height: "100vh", maxHeight: "100vh" } : undefined}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
-          <h2>{title || t("图表")}</h2>
+          <h2>{title || (imageSrc ? t("图片") : t("图表"))}</h2>
           <span className="diagram-viewer-esc-hint">{t("按Esc键退出")}</span>
           <div className="modal-header-actions">
             <button
@@ -436,13 +503,33 @@ export function DiagramViewerDialog({ svg, title, onClose }: DiagramViewerDialog
           onZoomChange={changeZoom}
           onFit={applyDefault}
           onFitWidth={applyFitWidth}
+          label={imageSrc ? t("图片缩放") : t("图表缩放")}
         />
         <div className="diagram-viewer-body" ref={bodyRef}>
           <div
-            className="diagram-viewer-sizing"
-            style={natural > 0 ? { width: diagramViewerWidth(natural, zoom) } : undefined}
-            dangerouslySetInnerHTML={{ __html: svg }}
-          />
+            ref={contentRef}
+            className={`diagram-viewer-sizing${dragging ? " dragging" : ""}`}
+            style={{
+              ...(natural > 0 ? { width: diagramViewerWidth(natural, zoom) } : undefined),
+              transform: `translate(${offset.x}px, ${offset.y}px)`,
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onDoubleClick={() => setOffset({ x: 0, y: 0 })}
+          >
+            {imageSrc ? (
+              <img
+                src={imageSrc}
+                alt={imageAlt || title || t("图片")}
+                draggable={false}
+                onLoad={(event) => setImageNaturalWidth(event.currentTarget.naturalWidth)}
+              />
+            ) : (
+              <div dangerouslySetInnerHTML={{ __html: svg ?? "" }} />
+            )}
+          </div>
         </div>
       </div>
     </div>

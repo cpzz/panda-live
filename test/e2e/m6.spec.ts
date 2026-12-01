@@ -79,6 +79,11 @@ test("M6：导出 HTML 内联数学与图表且不含脚本", async () => {
   try {
     const page = await app.firstWindow();
     await openFile(app, page, mdPath);
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "设置" });
+    await settings.getByLabel("Markdown 图片最大宽度").fill("70");
+    await settings.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(settings).toHaveCount(0);
     await mockSavePath(app, htmlPath);
     // 导出入口在模式条显示模式按钮组右侧：Markdown 点击后展开 HTML / PDF 下拉。
     const exportButton = page.locator(".mode-bar-export-button");
@@ -97,6 +102,7 @@ test("M6：导出 HTML 内联数学与图表且不含脚本", async () => {
     expect(html).toContain('class="diagram-export"');
     expect(html).toContain("<svg");
     expect(html).toContain("data:image/png;base64,");
+    expect(html).toContain("max-width: 70%");
     expect(html).not.toContain("<script");
   } finally {
     await app.close();
@@ -111,12 +117,24 @@ test("M6：导出 PDF", async () => {
   const userDataDir = await prepareUserData();
   const mdPath = path.join(tempDir, "report.md");
   const pdfPath = path.join(tempDir, "report.pdf");
-  await fs.writeFile(mdPath, "# PDF 报告\n\n正文内容。\n\n| A | B |\n|---|---|\n| 1 | 2 |\n", "utf8");
+  await fs.writeFile(mdPath, "# PDF 报告\n\n正文内容。\n\n![像素](pixel.png)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n", "utf8");
+  await fs.writeFile(
+    path.join(tempDir, "pixel.png"),
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
 
   const app = await launch(userDataDir);
   try {
     const page = await app.firstWindow();
     await openFile(app, page, mdPath);
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "设置" });
+    await settings.getByLabel("Markdown 图片最大宽度").fill("60");
+    await settings.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(settings).toHaveCount(0);
     await mockSavePath(app, pdfPath);
     await clickMenuItem(app, "export-pdf");
     await waitForFile(pdfPath, 40_000);
