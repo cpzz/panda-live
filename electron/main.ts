@@ -21,7 +21,7 @@ import { SettingsService } from "./services/settings-service";
 import { WorkspaceService } from "./services/workspace-service";
 import { TexCompiler } from "./tex/compiler";
 import { cleanupCompileDirs } from "./tex/pdf-cache";
-import { APP_OPEN_PATH_CHANNEL, FS_CHANGED_CHANNEL } from "../src/shared/events";
+import { APP_OPEN_PATH_CHANNEL, APP_QUIT_CONFIRM_CHANNEL, FS_CHANGED_CHANNEL } from "../src/shared/events";
 import { resolveLocale, setLocale, t } from "../src/i18n";
 import type { SessionState } from "../src/shared/ipc";
 import { MENU_COMMAND_CHANNEL, type MenuCommand } from "../src/shared/menu";
@@ -38,6 +38,10 @@ let drafts: DraftService;
 let workspaces: WorkspaceService | undefined;
 let extensions: ExtensionService | undefined;
 let windowStateTimer: ReturnType<typeof setTimeout> | null = null;
+/** 退出确认状态：强制退出与 E2E 跳过路径直接放行，正常关闭才走应用内确认框。 */
+let quitConfirmed = false;
+let quitConfirmResolve: ((confirmed: boolean) => void) | null = null;
+let quitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingOpenPaths: string[] = [];
 
 const DOCUMENT_EXTENSION = /\.(md|markdown|mdown|mkd|qmd|rmd|mdx|myst|mst|tex|latex|mathml|mml|puml|plantuml|mmd|mermaid|adoc|pdf)$/i;
@@ -69,6 +73,27 @@ registerPandaSchemes();
 
 function sendCommand(command: MenuCommand): void {
   mainWindow?.webContents.send(MENU_COMMAND_CHANNEL, { command });
+}
+
+/** 正常关闭窗口前弹出应用内确认框；E2E 用环境变量跳过，避免关闭用例被模态框阻塞。 */
+function skipQuitConfirm(): boolean {
+  return quitConfirmed || process.env.PANDA_SKIP_QUIT_CONFIRM === "1";
+}
+
+function requestQuitConfirm(): Promise<boolean> {
+  if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
+  if (quitConfirmResolve) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    quitConfirmResolve = resolve;
+    // 渲染进程无响应时不要永久阻塞关闭；默认视为取消。
+    quitConfirmTimer = setTimeout(() => {
+      if (quitConfirmResolve !== resolve) return;
+      quitConfirmResolve = null;
+      quitConfirmTimer = null;
+      resolve(false);
+    }, 30_000);
+    mainWindow?.webContents.send(APP_QUIT_CONFIRM_CHANNEL);
+  });
 }
 
 /**
@@ -207,6 +232,16 @@ function createWindow(bounds?: SessionState["window"]): void {
   window.on("resize", saveBounds);
   window.on("move", saveBounds);
 
+  window.on("close", (event) => {
+    if (skipQuitConfirm()) return;
+    event.preventDefault();
+    void requestQuitConfirm().then((confirmed) => {
+      if (!confirmed) return;
+      quitConfirmed = true;
+      window.close();
+    });
+  });
+
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = null;
   });
@@ -272,6 +307,15 @@ async function bootstrap(): Promise<void> {
     syncedTitlebarColor = color;
     applyTitlebarOverlay();
   });
+  handle("app:quitConfirmResult", ({ confirmed }) => {
+    const resolve = quitConfirmResolve;
+    quitConfirmResolve = null;
+    if (quitConfirmTimer) {
+      clearTimeout(quitConfirmTimer);
+      quitConfirmTimer = null;
+    }
+    resolve?.(confirmed);
+  });
   registerFileHandlers({ files, getWindow: () => mainWindow });
   registerWorkspaceHandlers({ files, workspaces: workspaceService, getWindow: () => mainWindow });
   registerGitHandlers({ files, git: new GitService(), settings });
@@ -326,6 +370,7 @@ async function bootstrap(): Promise<void> {
 if (!app.requestSingleInstanceLock()) {
   // 单实例锁不可用时窗口不会出现，必须留下可诊断的日志。
   console.error("[lifecycle] 单实例锁获取失败：已有实例运行，或用户数据目录不可写");
+  quitConfirmed = true;
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
@@ -337,11 +382,13 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(bootstrap).catch((error: unknown) => {
     console.error("[lifecycle] bootstrap failed", error);
+    quitConfirmed = true;
     app.quit();
   });
 }
 
-app.on("before-quit", () => {
+// 关闭确认可能取消退出，因此资源释放推迟到 will-quit（退出已不可撤销）。
+app.on("will-quit", () => {
   void workspaces?.dispose();
   extensions?.dispose();
 });

@@ -165,6 +165,8 @@
   "恢复": "Recover",
   "丢弃": "Discard",
   "稍后处理": "Later",
+  "退出应用": "Quit application",
+  "确定退出应用吗？": "Quit Panda Live?",
   "第 {0} 页": "Page {0}",
   "PDF 加载失败：{0}": "Failed to load PDF: {0}",
   "正在加载 PDF…": "Loading PDF…",

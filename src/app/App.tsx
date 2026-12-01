@@ -2208,6 +2208,26 @@ export function App() {
     });
   }, [manager]);
 
+  // 应用退出确认：主进程拦截窗口关闭后请求此弹窗，选择通过 IPC 回传。
+  useEffect(() => {
+    return window.panda.onQuitConfirm(() => {
+      void (async () => {
+        try {
+          const choice = await requestConfirm({
+            title: t("退出应用"),
+            message: t("确定退出应用吗？"),
+            buttons: [t("退出"), t("取消")],
+            defaultId: 1,
+            cancelId: 1,
+          });
+          await window.panda.app.respondQuitConfirm(choice === 0);
+        } catch {
+          await window.panda.app.respondQuitConfirm(false).catch(() => undefined);
+        }
+      })();
+    });
+  }, []);
+
   // 导出下拉：点击外部或按 Esc 关闭；切换文档 / 显示模式时自动收起。
   useEffect(() => {
     if (!exportMenuOpen) return;

@@ -475,7 +475,7 @@ export function DiagramViewerDialog({ svg, imageSrc, imageAlt, title, onClose }:
       >
         <header className="modal-header">
           <h2>{title || (imageSrc ? t("图片") : t("图表"))}</h2>
-          <span className="diagram-viewer-esc-hint">{t("按Esc键退出")}</span>
+          <span className="diagram-viewer-esc-hint">{t("按Esc键返回")}</span>
           <div className="modal-header-actions">
             <button
               type="button"

@@ -931,7 +931,7 @@
   position: relative;
 }
 
-/* 标题栏居中的 Esc 退出提示：绝对定位不占布局，居中不随左右元素偏移；
+/* 标题栏居中的 Esc 返回提示：绝对定位不占布局，居中不随左右元素偏移；
    用强调色 + 加粗 + 稍大字号突出显示。 */
 .diagram-viewer-esc-hint {
   position: absolute;

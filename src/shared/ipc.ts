@@ -528,6 +528,7 @@ export const ipcRequestSchemas = {
     /** CSS 计算出的工具栏背景色，如 #252526；主进程据此设置系统标题栏。 */
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   }),
+  "app:quitConfirmResult": z.object({ confirmed: z.boolean() }),
 } as const;
 
 export type IpcChannel = keyof typeof ipcRequestSchemas;
@@ -604,6 +605,7 @@ export interface IpcResponseMap {
   "app:pendingOpenPaths": string[];
   "app:getInfo": AppInfo;
   "app:setTitleBarColor": void;
+  "app:quitConfirmResult": void;
 }
 
 /** `window.panda`：渲染进程可访问的全部平台能力。 */
@@ -715,6 +717,8 @@ export interface PandaApi {
     pendingOpenPaths(): Promise<string[]>;
     /** 把 CSS 中的工具栏颜色同步给系统标题栏，消除深浅主题下的色差。 */
     setTitleBarColor(request: { color: string }): Promise<void>;
+    /** 回传应用内退出确认框的选择；主进程据此继续或取消关闭。 */
+    respondQuitConfirm(confirmed: boolean): Promise<void>;
   };
   export: {
     pdf(request: PdfExportRequest): Promise<PdfExportResult>;
@@ -727,6 +731,8 @@ export interface PandaApi {
   onFsChanged(listener: (event: FsChangedEvent) => void): () => void;
   /** 第二实例或文件关联传入的待打开文件。 */
   onOpenPath(listener: (path: string) => void): () => void;
+  /** 主进程请求应用内退出确认框；回调内必须用 respondQuitConfirm 回传结果。 */
+  onQuitConfirm(listener: () => void): () => void;
   /** 系统拖入文件的真实路径；无路径时返回空字符串。 */
   getPathForFile(file: File): string;
 }

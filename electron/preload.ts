@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
-import { APP_OPEN_PATH_CHANNEL, FS_CHANGED_CHANNEL } from "../src/shared/events";
+import { APP_OPEN_PATH_CHANNEL, APP_QUIT_CONFIRM_CHANNEL, FS_CHANGED_CHANNEL } from "../src/shared/events";
 import { isMenuCommand, MENU_COMMAND_CHANNEL } from "../src/shared/menu";
 import type { FsChangedEvent, IpcEnvelope, PandaApi } from "../src/shared/ipc";
 import { t } from "../src/i18n";
@@ -104,6 +104,7 @@ const api: PandaApi = {
     getInfo: () => invoke("app:getInfo", undefined),
     pendingOpenPaths: () => invoke("app:pendingOpenPaths", undefined),
     setTitleBarColor: (request) => invoke("app:setTitleBarColor", request),
+    respondQuitConfirm: (confirmed) => invoke("app:quitConfirmResult", { confirmed }),
   },
   export: {
     pdf: (request) => invoke("export:pdf", request),
@@ -142,6 +143,13 @@ const api: PandaApi = {
     ipcRenderer.on(APP_OPEN_PATH_CHANNEL, handler);
     return () => {
       ipcRenderer.off(APP_OPEN_PATH_CHANNEL, handler);
+    };
+  },
+  onQuitConfirm: (listener) => {
+    const handler = (): void => listener();
+    ipcRenderer.on(APP_QUIT_CONFIRM_CHANNEL, handler);
+    return () => {
+      ipcRenderer.off(APP_QUIT_CONFIRM_CHANNEL, handler);
     };
   },
   /** 从系统拖入的文件/目录获取真实路径（Electron 32+ 已移除 File.path）。 */
