@@ -27,6 +27,9 @@ describe("HTML 预览缩放协议", () => {
     expect(script).toContain("document.documentElement.style.zoom");
     // 校验来源，避免被其他 postMessage 伪造手势。
     expect(script).toContain("event.source !== window.parent");
+    // 嵌套 frame：手势逐级上送；缩放只作用于顶层，不在子 frame 上重复设置 zoom。
+    expect(script).toContain("data.type === GESTURE");
+    expect(script).not.toContain('querySelectorAll("iframe, frame")');
   });
 
   it("注入脚本在捕获阶段转发 iframe 内点击事件", () => {

@@ -106,6 +106,28 @@ test("M49：HTML mini 浏览器资源、链接与查找", async () => {
     await inner.locator("#local").click();
     await expect(page.locator(".tab-item")).toHaveCount(1);
     await expect(inner.locator("#child")).toHaveText("Child page");
+
+    // 跳转后的目标页同样注入预览脚本，缩放工具栏继续生效。
+    const toolbar = page.locator(".statusbar-zoom-slot .diagram-viewer-toolbar");
+    await expect(toolbar).toBeVisible();
+    const zoomInput = toolbar.locator(".diagram-zoom-input");
+    await expect(zoomInput).toHaveValue("100");
+    await toolbar.getByRole("button", { name: "放大" }).click();
+    await expect(zoomInput).toHaveValue("110");
+    const htmlZoom = (): Promise<string> =>
+      inner.locator("html").evaluate((el) => (el as HTMLElement).style.zoom);
+    await expect.poll(htmlZoom).toBe("1.1");
+
+    // 鼠标缩放：跳转后的页面仍由注入脚本转发 Ctrl+滚轮手势。
+    const frame = page.locator(".html-preview-frame");
+    const box = await frame.boundingBox();
+    if (!box) throw new Error("iframe has no bounding box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up("Control");
+    await expect(zoomInput).toHaveValue("120");
+    await expect.poll(htmlZoom).toBe("1.2");
   } finally {
     await app.close();
     await fs.rm(tempDir, { recursive: true, force: true });

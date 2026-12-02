@@ -41,7 +41,8 @@ function send(res: ServerResponse, status: number, body: string | Buffer, conten
  * 单个 HTML 预览会话的本地静态服务。
  *
  * 每个会话占用一个随机回环端口，文档所在目录即服务根：
- *  - 入口文档返回会话内存内容（含未保存编辑）并注入预览脚本；
+ *  - 入口文档返回会话内存内容（含未保存编辑）；
+ *  - 所有 text/html 响应在末尾注入预览脚本，页面内跳转后的文档同样可接收缩放/查找消息；
  *  - 其余请求按真实 HTTP 语义由浏览器解析相对路径，服务只做安全校验后直出磁盘字节。
  * 这样 CSS `url()`、`@import`、图片、脚本、XHR 与 cookie 都由浏览器原生处理，
  * 不再需要解析 HTML 或改写资源地址。见 doc/design.md §3.3、§12.6。
@@ -132,7 +133,15 @@ export class HtmlPreviewServer {
         return;
       }
       const contentType = MIME_TYPES[path.extname(real).toLowerCase()] ?? "application/octet-stream";
-      send(res, 200, await fs.readFile(real), contentType);
+      const body = await fs.readFile(real);
+      // HTML 页面（含页面内跳转后的目标页）必须带预览脚本，否则父窗口的缩放/查找消息无接收方。
+      // XHTML 为 XML 文档，inline 脚本中的 `<` 会破坏解析，不在本范围注入。
+      send(
+        res,
+        200,
+        contentType.startsWith("text/html") ? buildHtmlPreviewDoc(body.toString("utf8")) : body,
+        contentType,
+      );
     } catch {
       send(res, 404, "Not found", "text/plain; charset=utf-8");
     }

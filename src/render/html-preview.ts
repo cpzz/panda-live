@@ -6,6 +6,8 @@
  *  - 父窗口（HtmlPreviewPane）持有缩放百分比这一唯一数据源，监听快捷键/滚轮并计算新值；
  *  - iframe 内注入的这段脚本监听自身文档的事件转发给父窗口，并接收父窗口下发的
  *    绝对缩放值，作用到 `document.documentElement.style.zoom`。
+ * 嵌套 frame（文档系统的左右分栏）中，子 frame 的缩放手势逐级上送；
+ * 缩放本身只作用于顶层文档，由浏览器按 CSS zoom 连带 frame，避免双重缩放。
  * 用 postMessage + event.source 校验通信。见 doc/design.md §3.3。
  */
 
@@ -218,10 +220,17 @@ export function htmlPreviewInjectScript(): string {
     try { window.parent.postMessage({ type: NAV, href: absolute.href }, "*"); } catch (e) {}
   }, true);
 
+  // 嵌套 frame：子 frame 的缩放手势逐级上送，直到最外层 iframe 发给应用窗口。
+  // 只转发 GESTURE；FIT_RES/FIND_RES 等结果消息不转发，避免应用窗口误把子 frame 的结果当成顶层结果。
   window.addEventListener("message", function (event) {
-    if (event.source !== window.parent) return;
     var data = event.data;
-    if (!data) return;
+    if (!data || typeof data !== "object") return;
+    if (event.source !== window.parent) {
+      if (data.type === GESTURE) {
+        try { window.parent.postMessage(data, "*"); } catch (e) {}
+      }
+      return;
+    }
     if (data.type === APPLY) apply(data.zoom);
     else if (data.type === FIT_REQ) doFitWidth();
     else if (data.type === FIND_REQ) runFind(data);
