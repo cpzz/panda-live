@@ -9,14 +9,15 @@ import { mathOptionsSignature } from "../services/math-settings";
 import { formatHasPreview, getFormatEntry, refreshExtensionFormats } from "../extensions/registry";
 import { sanitizeHtml } from "../render/html";
 import {
-  buildHtmlPreviewDoc,
   clampHtmlZoom,
   HTML_ZOOM_DEFAULT,
   HTML_ZOOM_MAX,
   HTML_ZOOM_MIN,
   HTML_ZOOM_STEP,
+  MSG_FIND_SHORTCUT,
   MSG_FIT_WIDTH_REQUEST,
   MSG_FIT_WIDTH_RESULT,
+  MSG_NAVIGATE,
   MSG_PREVIEW_POINTER,
   MSG_ZOOM_APPLY,
   MSG_ZOOM_GESTURE,
@@ -630,27 +631,42 @@ function SvgPreviewPane({ document, enabled }: { document: DocumentState; enable
 }
 
 /**
- * HTML 文档预览：完整 HTML 在 sandbox iframe 中渲染，不注入应用 DOM。
- * 只给 allow-scripts（JS 驱动的页面可用），不给 allow-same-origin —— iframe 为 opaque origin，
- * 其中脚本无法访问应用数据、父窗口或本地文件（preload 不注入，无 window.panda）。
+ * HTML 文档预览：完整 HTML 在本地 HTTP 服务中渲染，不注入应用 DOM。
+ * iframe 给 allow-scripts + allow-same-origin，JS 驱动的页面与 cookie/localStorage 可用；
+ * 但预览源与应用窗口（file:// 或 dev server）不同源，preload 不注入，脚本拿不到 window.panda。
  *
  * 缩放：父窗口持有百分比单一数据源，父侧与 iframe 内的快捷键/滚轮都汇聚到这里，
  * 再经 postMessage 下发给注入脚本作用到 iframe 文档。见 doc/design.md §3.3、
  * src/render/html-preview.ts。
  */
-function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabled: boolean }) {
-  const [srcDoc, setSrcDoc] = useState("");
+function HtmlPreviewPane({
+  document,
+  enabled,
+  onFindShortcut,
+  searchRequest,
+}: {
+  document: DocumentState;
+  enabled: boolean;
+  onFindShortcut?: () => void;
+  searchRequest: SearchRequest | null;
+}) {
+  // 本地 HTTP 预览会话：iframe 加载真实 http://127.0.0.1:<port> 地址。
+  const [session, setSession] = useState<{ id: string; url: string } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [resourceErrors, setResourceErrors] = useState<string[]>([]);
   // 加载态：首屏渲染慢时显示"加载中…"占位，iframe onLoad 后清除。
   const [loading, setLoading] = useState(true);
-  // 记录已下发的 srcDoc：仅内容真正变化才进入加载态，避免可见性切换（srcDoc 不变、不再触发 load）时占位卡住。
-  const srcDocRef = useRef(srcDoc);
-  srcDocRef.current = srcDoc;
+  const sessionIdRef = useRef<string | null>(null);
+  const contentRef = useRef(document.content);
+  const syncedContentRef = useRef(document.content);
+  contentRef.current = document.content;
   // 缩放比例会话级记忆：切走切回恢复原比例。
   const { zoom, setZoom, mode, markDefault, markFitWidth, markManual } = usePreviewZoomMemory(
     document.id,
     HTML_ZOOM_DEFAULT,
   );
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const frameHostRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(zoom);
   const modeRef = useRef(mode);
   zoomRef.current = zoom;
@@ -681,20 +697,57 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
     try {
       frameRef.current?.contentWindow?.postMessage({ type: MSG_FIT_WIDTH_REQUEST }, "*");
     } catch {
-      // opaque origin 下 postMessage 一般可用；失败时跳过本次适配。
+      // 跨源 iframe 用 postMessage 通信；失败时跳过本次适配。
     }
   }, []);
 
+  // 打开协议会话：iframe 有真实 base URL，本地资源、动态脚本、嵌套 iframe 全部按目录解析。
   useEffect(() => {
-    if (!enabled) return;
-    const next = buildHtmlPreviewDoc(document.content);
-    // 仅在 srcDoc 真正变化时进入加载态：srcDoc 不变时 iframe 不重载、onLoad 不再触发，
-    // 若仍 setLoading(true) 会导致"加载中…"占位卡住（如从源码模式切回预览）。
-    // 注：buildHtmlPreviewDoc 恒注入 <script>，故 next 永不为空，空文档也会正常加载并触发 onLoad。
-    if (next !== srcDocRef.current) setLoading(true);
-    const timer = setTimeout(() => setSrcDoc(next), 150);
+    if (!enabled || !document.path) return;
+    let cancelled = false;
+    setLoading(true);
+    setResourceErrors([]);
+    void window.panda.html
+      .openSession({ path: document.path, content: document.content })
+      .then((result) => {
+        if (cancelled) {
+          void window.panda.html.closeSession({ id: result.id }).catch(() => undefined);
+          return;
+        }
+        sessionIdRef.current = result.id;
+        setSession(result);
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setLoading(false);
+        setResourceErrors([reason instanceof Error ? reason.message : String(reason)]);
+      });
+    return () => {
+      cancelled = true;
+      const id = sessionIdRef.current;
+      sessionIdRef.current = null;
+      setSession(null);
+      if (id) void window.panda.html.closeSession({ id }).catch(() => undefined);
+    };
+  }, [document.id, document.path, enabled]);
+
+  // 内容变化：同步会话内存文本并触发预览重载；防抖避免分栏逐字重载。
+  useEffect(() => {
+    if (!enabled || !session || document.content === syncedContentRef.current) return;
+    const timer = setTimeout(() => {
+      const id = session.id;
+      void window.panda.html
+        .updateSession({ id, content: document.content })
+        .then(() => {
+          if (sessionIdRef.current !== id) return;
+          syncedContentRef.current = document.content;
+          setRevision((value) => value + 1);
+          setLoading(true);
+        })
+        .catch(() => undefined);
+    }, 250);
     return () => clearTimeout(timer);
-  }, [document.content, enabled]);
+  }, [document.content, enabled, session]);
 
   // 父 → 子：缩放值变化时下发；iframe 每次加载后也会发 READY，再由这里回推当前值。
   const applyZoom = useCallback((value: number, fitWidth = false): void => {
@@ -704,19 +757,38 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
         "*",
       );
     } catch {
-      // opaque origin 下 postMessage 一般可用；失败时仅跳过本次同步。
+      // 跨源 iframe 用 postMessage 通信；失败时仅跳过本次同步。
     }
   }, []);
 
   useEffect(() => {
     applyZoom(zoom, mode === "fit-width");
-  }, [zoom, srcDoc, mode, applyZoom]);
+  }, [zoom, session?.url, revision, mode, applyZoom]);
+
+  /** 跨源外链交系统浏览器；只接受合法绝对 URL 与白名单协议，其余静默忽略。 */
+  const dispatchNavigate = useCallback((href: string): void => {
+    let parsed: URL;
+    try {
+      parsed = new URL(href);
+    } catch {
+      return;
+    }
+    if (!["http:", "https:", "mailto:"].includes(parsed.protocol)) return;
+    void window.panda.shell.openExternal(href).catch((reason: unknown) => {
+      setResourceErrors((previous) => [
+        ...previous,
+        reason instanceof Error ? reason.message : String(reason),
+      ]);
+    });
+  }, []);
 
   // 子 → 父：接收 iframe 内注入脚本转发的缩放手势与就绪通知。严格校验来源与消息类型。
   useEffect(() => {
     const onMessage = (event: MessageEvent): void => {
       if (event.source !== frameRef.current?.contentWindow) return;
-      const data = event.data as { type?: string; action?: string; zoom?: number } | null;
+      const data = event.data as
+        | { type?: string; action?: string; zoom?: number; href?: string }
+        | null;
       if (!data || typeof data !== "object") return;
       if (data.type === MSG_ZOOM_READY) {
         setLoading(false);
@@ -737,11 +809,15 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
         // 监听收不到。这里在 iframe 元素上补发一个冒泡的 mousedown，触发工作区菜单等
         // 基于 document mousedown 的"点击外部关闭"逻辑（iframe 不在菜单容器内，会被关闭）。
         frameRef.current?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      } else if (data.type === MSG_NAVIGATE && typeof data.href === "string") {
+        dispatchNavigate(data.href);
+      } else if (data.type === MSG_FIND_SHORTCUT) {
+        onFindShortcut?.();
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applyZoom, applyDefault, stepZoomBy, markFitWidth, setZoom]);
+  }, [applyZoom, applyDefault, stepZoomBy, markFitWidth, setZoom, dispatchNavigate, onFindShortcut]);
 
   // 父侧快捷键：焦点/指针不在 iframe 内时（如刚打开、切到预览栏）同样能缩放。
   // 带 enabled 门控：源码/分栏的源码栏等隐藏预览时不拦截全局快捷键。
@@ -777,6 +853,12 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
   return (
     <div className="preview-pane html-preview-pane">
       <div className="diagram-viewer">
+        <PreviewSearchPanel
+          containerRef={frameHostRef}
+          request={searchRequest}
+          contentKey={`${session?.url ?? ""}#${revision}`}
+          iframeRef={frameRef}
+        />
         <StatusZoomToolbar visible={enabled}>
           <DiagramZoomToolbar
             zoom={Math.round(zoom)}
@@ -790,22 +872,27 @@ function HtmlPreviewPane({ document, enabled }: { document: DocumentState; enabl
             label={t("HTML 缩放")}
           />
         </StatusZoomToolbar>
-        <div className="html-preview-host">
+        <div className="html-preview-host" ref={frameHostRef}>
           <iframe
             ref={frameRef}
             className="html-preview-frame"
             title={t("HTML 预览")}
-            sandbox="allow-scripts"
-            srcDoc={srcDoc}
-            onLoad={(event) => {
-              if (srcDocRef.current && event.currentTarget.srcdoc === srcDocRef.current) {
-                setLoading(false);
-              }
-            }}
+            // 独立本地 HTTP 源：allow-same-origin 让页面内的 cookie / localStorage 可用，
+            // 但与应用窗口（file:// 或 dev server）不同源，页面拿不到 window.panda。
+            sandbox="allow-scripts allow-same-origin allow-forms"
+            src={session ? `${session.url}?rev=${revision}` : undefined}
+            onLoad={() => setLoading(false)}
           />
           {loading ? (
             <div className="html-preview-loading" role="status">
               <span>{t("正在加载 HTML…")}</span>
+            </div>
+          ) : null}
+          {resourceErrors.length > 0 ? (
+            <div className="html-preview-errors" role="status">
+              {resourceErrors.map((message, index) => (
+                <span key={`${index}-${message}`}>{message}</span>
+              ))}
             </div>
           ) : null}
         </div>
@@ -1116,6 +1203,7 @@ function PreviewPane({
   onDiffModeChange,
   onDiffJump,
   onOpenLocalFile,
+  onRequestSearch,
 }: {
   document: DocumentState;
   enabled: boolean;
@@ -1128,10 +1216,12 @@ function PreviewPane({
   onDiffModeChange(mode: DiffViewMode): void;
   onDiffJump(line: number): void;
   onOpenLocalFile?: (path: string) => void;
+  onRequestSearch?: (mode: SearchMode) => void;
 }) {
   const [html, setHtml] = useState("");
   const [error, setError] = useState<string | null>(null);
   const searchHostRef = useRef<HTMLDivElement>(null);
+  const requestFind = useCallback(() => onRequestSearch?.("find"), [onRequestSearch]);
   const supported = document.format === "markdown";
   const annotate = diff !== null;
 
@@ -1190,7 +1280,15 @@ function PreviewPane({
     return <SvgPreviewPane key={document.id} document={document} enabled={enabled} />;
   }
   if (document.format === "html") {
-    return <HtmlPreviewPane key={document.id} document={document} enabled={enabled} />;
+    return (
+      <HtmlPreviewPane
+        key={document.id}
+        document={document}
+        enabled={enabled}
+        searchRequest={searchRequest}
+        onFindShortcut={requestFind}
+      />
+    );
   }
   if (!supported) {
     return (
@@ -3338,6 +3436,7 @@ export function App() {
                   setSourceJump({ line, column: 1, token: jumpTokenRef.current });
                 }}
                 onOpenLocalFile={(path) => void manager.openPath(path)}
+                onRequestSearch={(mode) => requestSearch(mode)}
               />
             </section>
             <section

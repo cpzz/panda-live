@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerFileHandlers } from "./ipc/files";
+import { registerHtmlHandlers } from "./ipc/html";
 import { registerExportHandlers } from "./ipc/export";
 import { registerExtensionHandlers } from "./ipc/extensions";
 import { registerGitHandlers } from "./ipc/git";
@@ -14,6 +15,7 @@ import { DraftService } from "./services/draft-service";
 import { ExportService } from "./services/export-service";
 import { ExtensionService } from "./services/extension-service";
 import { FileService } from "./services/file-service";
+import { HtmlPreviewService } from "./services/html-preview-service";
 import { GitService } from "./services/git-service";
 import { handlePandaProtocols, registerPandaSchemes } from "./services/protocol-service";
 import { SessionService } from "./services/session-service";
@@ -37,6 +39,7 @@ let settings: SettingsService;
 let drafts: DraftService;
 let workspaces: WorkspaceService | undefined;
 let extensions: ExtensionService | undefined;
+let htmlPreview: HtmlPreviewService | undefined;
 let windowStateTimer: ReturnType<typeof setTimeout> | null = null;
 /** 退出确认状态：强制退出与 E2E 跳过路径直接放行，正常关闭才走应用内确认框。 */
 let quitConfirmed = false;
@@ -291,6 +294,7 @@ async function bootstrap(): Promise<void> {
   extensions = extensionService;
   await extensionService.init();
 
+  const htmlPreviewService = new HtmlPreviewService(files);
   handlePandaProtocols(
     files,
     path.join(__dirname, "../dist"),
@@ -302,6 +306,8 @@ async function bootstrap(): Promise<void> {
     ],
   );
   registerAppHandlers();
+  htmlPreview = htmlPreviewService;
+  registerHtmlHandlers(htmlPreviewService);
   // 渲染进程把 CSS 中的 --toolbar-bg 推送过来，作为系统标题栏背景色的唯一来源。
   handle("app:setTitleBarColor", ({ color }) => {
     syncedTitlebarColor = color;
@@ -389,6 +395,7 @@ if (!app.requestSingleInstanceLock()) {
 
 // 关闭确认可能取消退出，因此资源释放推迟到 will-quit（退出已不可撤销）。
 app.on("will-quit", () => {
+  htmlPreview?.stopAll();
   void workspaces?.dispose();
   extensions?.dispose();
 });

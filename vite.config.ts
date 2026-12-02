@@ -12,7 +12,7 @@ const BASE_CSP = [
   "img-src 'self' data: blob: panda-res: panda-ext:",
   "font-src 'self' data: panda-ext:",
   "worker-src 'self' blob:",
-  "frame-src 'self' panda-pdf: panda-sandbox:",
+  "frame-src 'self' panda-pdf: panda-sandbox: http://127.0.0.1:*",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

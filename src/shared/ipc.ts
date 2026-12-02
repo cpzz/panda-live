@@ -529,6 +529,9 @@ export const ipcRequestSchemas = {
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   }),
   "app:quitConfirmResult": z.object({ confirmed: z.boolean() }),
+  "html:openSession": z.object({ path: z.string().min(1), content: z.string() }),
+  "html:updateSession": z.object({ id: z.string().min(1), content: z.string() }),
+  "html:closeSession": z.object({ id: z.string().min(1) }),
 } as const;
 
 export type IpcChannel = keyof typeof ipcRequestSchemas;
@@ -606,6 +609,9 @@ export interface IpcResponseMap {
   "app:getInfo": AppInfo;
   "app:setTitleBarColor": void;
   "app:quitConfirmResult": void;
+  "html:openSession": { id: string; url: string };
+  "html:updateSession": void;
+  "html:closeSession": void;
 }
 
 /** `window.panda`：渲染进程可访问的全部平台能力。 */
@@ -635,6 +641,12 @@ export interface PandaApi {
   };
   workspace: {
     open(request: WorkspaceOpenRequest): Promise<WorkspaceOpenResult>;
+  };
+  /** HTML 预览会话：本地 HTTP 服务按会话根目录提供资源，切换/编辑时同步内存内容。 */
+  html: {
+    openSession(request: { path: string; content: string }): Promise<{ id: string; url: string }>;
+    updateSession(request: { id: string; content: string }): Promise<void>;
+    closeSession(request: { id: string }): Promise<void>;
   };
   git: {
     /** 读取渲染进程指定基线的旧文本；当前文本由渲染进程提供。 */

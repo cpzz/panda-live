@@ -1,12 +1,12 @@
 /**
  * HTML 预览的 iframe 缩放协议。
  *
- * 预览 iframe 是 `sandbox="allow-scripts"` 的 opaque origin：脚本能运行，但父窗口
- * 无法通过 contentDocument 直接改它的样式。因此缩放分两侧协作：
+ * 预览 iframe 加载本地 HTTP 服务的文档，与应用窗口不同源：父窗口无法通过
+ * contentDocument 改它的样式。因此缩放分两侧协作：
  *  - 父窗口（HtmlPreviewPane）持有缩放百分比这一唯一数据源，监听快捷键/滚轮并计算新值；
  *  - iframe 内注入的这段脚本监听自身文档的事件转发给父窗口，并接收父窗口下发的
  *    绝对缩放值，作用到 `document.documentElement.style.zoom`。
- * 用 postMessage + event.source 校验通信，不依赖 allow-same-origin。见 doc/design.md §3.3。
+ * 用 postMessage + event.source 校验通信。见 doc/design.md §3.3。
  */
 
 /** 消息前缀，避免与图表沙箱池等其他 postMessage 混淆。 */
@@ -26,6 +26,14 @@ export const MSG_PREVIEW_POINTER = `${MSG_PREFIX}pointer`;
 export const MSG_FIT_WIDTH_REQUEST = `${MSG_PREFIX}fit-width-request`;
 /** 子 → 父：页宽显示已应用，回报所用缩放百分比（父据此同步工具栏/记忆）。 */
 export const MSG_FIT_WIDTH_RESULT = `${MSG_PREFIX}fit-width-result`;
+/** 子 → 父：页面内链接点击，携带已由父进程改写为绝对的 URL。 */
+export const MSG_NAVIGATE = `${MSG_PREFIX}navigate`;
+/** 子 → 父：iframe 内按下 Ctrl/Cmd+F，父窗口据此打开查找面板。 */
+export const MSG_FIND_SHORTCUT = `${MSG_PREFIX}find-shortcut`;
+/** 父 → 子：在 iframe 文档内执行查找。 */
+export const MSG_FIND_REQUEST = `${MSG_PREFIX}find-request`;
+/** 子 → 父：iframe 文档内查找结果。 */
+export const MSG_FIND_RESULT = `${MSG_PREFIX}find-result`;
 
 export const HTML_ZOOM_MIN = 30;
 export const HTML_ZOOM_MAX = 500;
@@ -39,7 +47,7 @@ export function clampHtmlZoom(value: number, precise = false): number {
 
 /**
  * 生成注入 iframe 文档的缩放脚本（不含 <script> 标签）。
- * 常量内联为字面量，使脚本在 opaque origin 中独立可用。
+ * 常量内联为字面量，使脚本在预览文档中独立可用。
  */
 export function htmlPreviewInjectScript(): string {
   return `
@@ -51,6 +59,10 @@ export function htmlPreviewInjectScript(): string {
   var POINTER = ${JSON.stringify(MSG_PREVIEW_POINTER)};
   var FIT_REQ = ${JSON.stringify(MSG_FIT_WIDTH_REQUEST)};
   var FIT_RES = ${JSON.stringify(MSG_FIT_WIDTH_RESULT)};
+  var NAV = ${JSON.stringify(MSG_NAVIGATE)};
+  var FIND_SHORT = ${JSON.stringify(MSG_FIND_SHORTCUT)};
+  var FIND_REQ = ${JSON.stringify(MSG_FIND_REQUEST)};
+  var FIND_RES = ${JSON.stringify(MSG_FIND_RESULT)};
   var MIN = ${HTML_ZOOM_MIN};
   var MAX = ${HTML_ZOOM_MAX};
 
@@ -99,12 +111,120 @@ export function htmlPreviewInjectScript(): string {
     fitFrame = requestAnimationFrame(function () { doFitWidth(force); });
   }
 
+  var findMarks = [];
+  function reportFind(count, token, active) {
+    try { window.parent.postMessage({ type: FIND_RES, count: count, token: token, active: active || 0 }, "*"); } catch (e) {}
+  }
+  function clearFind() {
+    for (var i = 0; i < findMarks.length; i += 1) {
+      var mark = findMarks[i];
+      var holder = mark.parentNode;
+      if (!holder) continue;
+      while (mark.firstChild) holder.insertBefore(mark.firstChild, mark);
+      holder.removeChild(mark);
+      holder.normalize();
+    }
+    findMarks = [];
+  }
+  function collectFind(term, options) {
+    var hits = [];
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      var parent = node.parentElement;
+      if (!parent || parent.closest("script, style")) continue;
+      if (typeof parent.className === "string" && parent.className.indexOf("panda-html-find") >= 0) continue;
+      var text = node.nodeValue || "";
+      var hay = options.caseSensitive ? text : text.toLowerCase();
+      var needle = options.caseSensitive ? term : term.toLowerCase();
+      var regex = null;
+      if (options.regex) {
+        try { regex = new RegExp(term, options.caseSensitive ? "g" : "gi"); } catch (e) { return hits; }
+      }
+      var from = 0;
+      while (from <= hay.length) {
+        var index = -1;
+        var length = 0;
+        if (regex) {
+          regex.lastIndex = from;
+          var found = regex.exec(hay);
+          if (!found || found[0].length === 0) break;
+          index = found.index;
+          length = found[0].length;
+        } else {
+          index = hay.indexOf(needle, from);
+          length = needle.length;
+        }
+        if (index < 0 || length === 0) break;
+        hits.push({ node: node, start: index, end: index + length });
+        from = index + length;
+      }
+    }
+    return hits;
+  }
+  function runFind(payload) {
+    clearFind();
+    var term = String(payload.query || "");
+    if (!term) { reportFind(0, payload.token, 0); return; }
+    var options = payload.options || {};
+    var hits = collectFind(term, options);
+    if (hits.length > 0) {
+      var byNode = new Map();
+      hits.forEach(function (hit, index) {
+        if (!byNode.has(hit.node)) byNode.set(hit.node, []);
+        byNode.get(hit.node).push({ start: hit.start, end: hit.end, index: index });
+      });
+      byNode.forEach(function (items, node) {
+        items.sort(function (a, b) { return b.start - a.start; });
+        items.forEach(function (item) {
+          var range = document.createRange();
+          range.setStart(node, item.start);
+          range.setEnd(node, item.end);
+          var mark = document.createElement("mark");
+          mark.className = "panda-html-find";
+          mark.setAttribute("data-find-index", String(item.index));
+          try { range.surroundContents(mark); findMarks.push(mark); } catch (e) {}
+        });
+      });
+      var total = hits.length;
+      var active = ((Number(payload.step) || 0) % total + total) % total;
+      var current = document.querySelector('[data-find-index="' + active + '"]');
+      if (current) {
+        current.className = "panda-html-find panda-html-find-active";
+        current.scrollIntoView({ block: "center" });
+      }
+      reportFind(total, payload.token, active);
+    } else {
+      reportFind(0, payload.token, 0);
+    }
+  }
+
+  // Only cross-origin http(s) links are handed to the parent for the system browser.
+  // Relative and same-origin links are left to the page itself: RoboHelp and other
+  // document systems use them for in-page/section navigation and dynamic topic loading.
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || target.nodeType !== 1) target = target ? target.parentElement : null;
+    if (!target || !target.closest) return;
+    var anchor = target.closest("a[href], area[href]");
+    if (!anchor) return;
+    var href = anchor.getAttribute("href") || "";
+    if (!href) return;
+    var absolute;
+    try { absolute = new URL(href, document.baseURI); } catch (e) { return; }
+    if (absolute.protocol !== "http:" && absolute.protocol !== "https:") return;
+    if (absolute.origin === window.location.origin) return;
+    event.preventDefault();
+    try { window.parent.postMessage({ type: NAV, href: absolute.href }, "*"); } catch (e) {}
+  }, true);
+
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var data = event.data;
     if (!data) return;
     if (data.type === APPLY) apply(data.zoom);
     else if (data.type === FIT_REQ) doFitWidth();
+    else if (data.type === FIND_REQ) runFind(data);
   });
   window.addEventListener("resize", function () { scheduleFitWidth(false); });
   window.addEventListener("load", function () { scheduleFitWidth(true); });
@@ -124,6 +244,10 @@ export function htmlPreviewInjectScript(): string {
     if (key === "=" || key === "+") { event.preventDefault(); send("in"); }
     else if (key === "-" || key === "_") { event.preventDefault(); send("out"); }
     else if (key === "0") { event.preventDefault(); send("reset"); }
+    else if (key === "f" || key === "F") {
+      event.preventDefault();
+      try { window.parent.postMessage({ type: FIND_SHORT }, "*"); } catch (e) {}
+    }
   });
 
   window.addEventListener("wheel", function (event) {
@@ -138,11 +262,15 @@ export function htmlPreviewInjectScript(): string {
 }
 
 /**
- * 把缩放脚本注入用户 HTML 文档，作为预览 iframe 的 srcDoc。
+ * 把缩放脚本注入用户 HTML 文档，由本地 HTTP 服务作为入口文档返回。
  * 优先插到 </body> 前，其次 </html> 前，都没有则追加到末尾（兼容 HTML 片段）。
  */
+const FIND_STYLE =
+  "<style>.panda-html-find{background:#ffe08a;color:#111;border-radius:2px;}" +
+  ".panda-html-find-active{background:#ff9f43;color:#111;outline:1px solid #d97706;}</style>";
+
 export function buildHtmlPreviewDoc(source: string): string {
-  const script = `<script>${htmlPreviewInjectScript()}</script>`;
+  const script = `${FIND_STYLE}<script>${htmlPreviewInjectScript()}</script>`;
   const lowered = source.toLowerCase();
   const bodyIdx = lowered.lastIndexOf("</body");
   if (bodyIdx >= 0) return source.slice(0, bodyIdx) + script + source.slice(bodyIdx);

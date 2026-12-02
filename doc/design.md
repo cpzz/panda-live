@@ -138,7 +138,8 @@ Panda Live 是本地优先的桌面文档编辑器，核心特征是**编辑区�
 | 扩展提供的格式 | Extension Provider | 按 `capabilities`：源码或 WYSIWYG + 预览 |
 | 其他未知扩展 | Text | 源码（纯文本兜底） |
 
-`.mdx` 按 Markdown 处理，JSX 片段作为原始块保留，不执行。`.myst` / `.mst` 同样按 Markdown 处理，额外支持官方冒号围栏写法（`:::{tab-set}`）。`.puml` / `.plantuml` / `.mmd` / `.mermaid` 作为单图表文档打开：源码可写，预览为 SVG，不套用 Markdown schema。`.svg` 作为独立文本格式打开：源码按 XML 编辑，预览以 data URL 放入 `<img>` 隔离渲染，SVG 内脚本不执行、样式不影响应用界面。`.html` / `.htm` / `.xhtml` 作为文本格式打开：源码按 HTML 编辑，预览把完整文档作为 `srcDoc` 放进 `<iframe sandbox="allow-scripts">` 渲染；只给脚本权限、不给 `allow-same-origin`，iframe 是 opaque origin，其中脚本无法访问父窗口、应用数据或本地文件（无 `window.panda`），页面样式不污染应用界面。iframe 是独立 browsing context，内部点击不会冒泡到父文档；注入脚本在捕获阶段监听 `pointerdown` 并经 `postMessage` 通知父窗口，父窗口在 iframe 元素上补发 `mousedown`，使工作区菜单等「点击外部关闭」浮层照常关闭。Office 文档（`.docx` / `.xlsx` 及变体）按二进制只读文档打开：不读文本、默认预览模式、跳过编辑与保存，专用面板动态加载渲染库（docx-preview / SheetJS `xlsx`）渲染磁盘字节，库输出 HTML 一律经 DOMPurify 消毒后进入 DOM。Word 采用连续流式布局（不分页、不渲染页眉页脚），扁平化呈现（覆盖库自带的灰色「桌面」背景与页级阴影，内容无边框卡片、直接铺开），Word 带与 PDF/图表/图片预览一致的缩放工具栏（Ctrl+=/−/0），工具栏主控件紧凑靠左，默认显示与页宽显示动作靠右。Word 还支持侧栏大纲：从 docx 包内 styles.xml 解析标题层级，点击大纲项跳转渲染段落。旧版 OLE2 二进制容器（`.doc`）按容器魔数识别并提示「用 Microsoft Office 另存为 `.docx` 后重新打开」；`.xls` 由 SheetJS 直接解析。
+`.mdx` 按 Markdown 处理，JSX 片段作为原始块保留，不执行。`.myst` / `.mst` 同样按 Markdown 处理，额外支持官方冒号围栏写法（`:::{tab-set}`）。`.puml` / `.plantuml` / `.mmd` / `.mermaid` 作为单图表文档打开：源码可写，预览为 SVG，不套用 Markdown schema。`.svg` 作为独立文本格式打开：源码按 XML 编辑，预览以 data URL 放入 `<img>` 隔离渲染，SVG 内脚本不执行、样式不影响应用界面。`.html` / `.htm` / `.xhtml` 作为文本格式打开：源码按 HTML 编辑，预览以微型浏览器方式渲染——每个文档在主进程占用一个随机端口的本地 HTTP 服务，文档所在目录即服务根，iframe 加载真实 `http://127.0.0.1:<port>/<入口文件>` 地址；入口文档返回会话内存内容（含未保存编辑）并在末尾注入预览脚本，其余资源由浏览器按真实 HTTP 语义解析相对路径、CSS `url()`/`@import`、脚本、XHR、cookie 与嵌套 iframe，应用不再解析 HTML 或改写资源地址。对应 VS Code Simple Browser / Live Preview 的验证过路径。iframe 带 `sandbox="allow-scripts allow-same-origin allow-forms"`，预览源与应用窗口（`file://` 或 dev server）不同源，preload 不注入，脚本拿不到 `window.panda`；页面样式不污染应用界面。iframe 是独立 browsing context，内部点击不会冒泡到父文档；注入脚本在捕获阶段监听 `pointerdown` 并经 `postMessage` 通知父窗口，父窗口在 iframe 元素上补发 `mousedown`，使工作区菜单等「点击外部关闭」浮层照常关闭。
+链接分发遵循浏览器原生语义：注入脚本只拦截跨源 `http(s)` 绝对链接并经 `postMessage` 交父窗口校验后交系统浏览器；相对链接、同源链接、锚点与 `javascript:`/`data:` 一律留在 iframe 内由页面自行导航（RoboHelp 等文档系统依赖相对链接在内部 topic iframe 翻页）。资源请求只服务会话根内的真实文件，入口名命中时用内存文本；`realpath` 校验拒绝路径穿越与符号链接逃逸，父窗口 CSP 的 `frame-src` 放行 `http://127.0.0.1:*`。源码内容变化时防抖同步会话内存并递增 `revision` 触发 iframe 重载；查找请求经 `postMessage` 转发进 iframe，在 iframe 文档内高亮，iframe 内 `Ctrl+F` 也会转发给父窗口。Office 文档（`.docx` / `.xlsx` 及变体）按二进制只读文档打开：不读文本、默认预览模式、跳过编辑与保存，专用面板动态加载渲染库（docx-preview / SheetJS `xlsx`）渲染磁盘字节，库输出 HTML 一律经 DOMPurify 消毒后进入 DOM。Word 采用连续流式布局（不分页、不渲染页眉页脚），扁平化呈现（覆盖库自带的灰色「桌面」背景与页级阴影，内容无边框卡片、直接铺开），Word 带与 PDF/图表/图片预览一致的缩放工具栏（Ctrl+=/−/0），工具栏主控件紧凑靠左，默认显示与页宽显示动作靠右。Word 还支持侧栏大纲：从 docx 包内 styles.xml 解析标题层级，点击大纲项跳转渲染段落。旧版 OLE2 二进制容器（`.doc`）按容器魔数识别并提示「用 Microsoft Office 另存为 `.docx` 后重新打开」；`.xls` 由 SheetJS 直接解析。
 
 ---
 
@@ -1400,20 +1401,21 @@ const win = new BrowserWindow({
 
 ```text
 default-src 'self';
-script-src 'self' 'wasm-unsafe-eval';
+script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';
 style-src 'self' 'unsafe-inline' panda-ext:;
 img-src 'self' data: blob: panda-res: panda-ext:;
 font-src 'self' data: panda-ext:;
 connect-src 'self' panda-res: panda-pdf: panda-ext:;
 worker-src 'self' blob:;
-frame-src 'self' panda-pdf: panda-sandbox:;
+frame-src 'self' panda-pdf: panda-sandbox: http://127.0.0.1:*;
 object-src 'none';
 base-uri 'none';
 form-action 'none';
 ```
 
 - KaTeX、Mermaid、PlantUML 的样式均为本地资源；`unsafe-inline` 仅用于渲染器生成的内联 `style`。
-- 不加载任何远程字体、CDN 脚本或远程图片。
+- HTML 预览由本地 HTTP 服务返回自己的文档，不继承父窗口 CSP；预览源与应用窗口不同源、preload 不注入、无 `window.panda`。`frame-src` 放行 `http://127.0.0.1:*` 仅允许嵌入本机预览服务。
+- 应用主体不加载远程字体、CDN 脚本或远程图片；HTML 预览的外链只在点击时交系统浏览器，不在应用窗口内发起网络请求。
 
 ### 13.4 威胁模型
 
@@ -1423,6 +1425,7 @@ form-action 'none';
 | SVG 脚本 | PlantUML/Mermaid 输出、`.svg` 文档 | 图表输出经 DOMPurify SVG profile 消毒；`.svg` 文档在 `<img>` 中隔离渲染，禁止 `script`/事件属性生效 |
 | 恶意 MathML | `.mathml`、内嵌 MathML | 元素/属性白名单；禁止脚本与外部实体；`href` 协议限制 |
 | 路径穿越 | 相对链接、图片、`openExternal` | 主进程 `realpath` + 根目录前缀校验；不接受绝对路径 |
+| HTML 预览资源与链接 | 相对路径误解析、外链导航、iframe 脚本越权 | 本地 HTTP 服务只绑定 `127.0.0.1` 随机端口、以文档目录为根，`realpath` 校验拒绝穿越与符号链接逃逸；链接由父窗口按白名单分发；iframe 与应用窗口不同源且无 preload |
 | 符号链接逃逸 | 工作区资源 | 校验 `realpath` 后的真实路径，而非链接路径 |
 | 外部协议注入 | `javascript:`、`file:`、自定义协议 | 协议白名单；仅主进程调用 `shell.openExternal` |
 | TeX 任意执行/资源耗尽 | `.tex` 编译 | Utility Process 隔离；禁用 shell-escape；限制目录与网络；60 s 超时；并发 1 |

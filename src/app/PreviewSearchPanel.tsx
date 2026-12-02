@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import {
   buildSearchRegex,
@@ -7,6 +7,7 @@ import {
   type SearchRequest,
 } from "../services/search";
 import { DEFAULT_SEARCH_OPTIONS } from "../editor/search";
+import { MSG_FIND_REQUEST, MSG_FIND_RESULT } from "../render/html-preview";
 import { t } from "../i18n";
 import { Icon } from "./icons";
 
@@ -47,10 +48,18 @@ interface PreviewSearchPanelProps {
   request: SearchRequest | null;
   /** 渲染后的 HTML；变化时重新计算匹配。 */
   contentKey: string;
+  /** HTML 预览：查找在 iframe 文档内执行，父文档 TreeWalker 无法穿透。 */
+  iframeRef?: RefObject<HTMLIFrameElement | null>;
 }
 
 /** 预览模式查找：只查找，不提供替换（预览为只读）。见 doc/design.md §11.5。 */
-export function PreviewSearchPanel({ containerRef, request, contentKey }: PreviewSearchPanelProps) {
+export function PreviewSearchPanel({
+  containerRef,
+  request,
+  contentKey,
+  iframeRef,
+}: PreviewSearchPanelProps) {
+  const iframeMode = iframeRef !== undefined;
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
   const [options, setOptions] = useState<SearchOptions>(DEFAULT_SEARCH_OPTIONS);
@@ -62,11 +71,56 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
   const pendingFocusRef = useRef(false);
   /** 已消费的请求 token；模式切换导致 request 变为 null 再恢复时不重放。 */
   const handledTokenRef = useRef(0);
+  const [iframeCount, setIframeCount] = useState(0);
+  const iframeTokenRef = useRef(0);
+
+  const sendFind = useCallback(
+    (query: string, findOptions: SearchOptions, step: number): void => {
+      const frame = iframeRef?.current;
+      if (!frame?.contentWindow) return;
+      iframeTokenRef.current += 1;
+      try {
+        frame.contentWindow.postMessage(
+          {
+            type: MSG_FIND_REQUEST,
+            query,
+            step,
+            token: iframeTokenRef.current,
+            options: {
+              caseSensitive: findOptions.caseSensitive,
+              regex: findOptions.regex,
+              wholeWord: findOptions.wholeWord,
+            },
+          },
+          "*",
+        );
+      } catch {
+        // 跨源 iframe 用 postMessage 通信；失败时保留当前计数。
+      }
+    },
+    [iframeRef],
+  );
+
+  useEffect(() => {
+    if (!iframeMode) return;
+    const onMessage = (event: MessageEvent): void => {
+      if (event.source !== iframeRef?.current?.contentWindow) return;
+      const data = event.data as
+        | { type?: string; token?: number; count?: number; active?: number }
+        | null;
+      if (!data || data.type !== MSG_FIND_RESULT || data.token !== iframeTokenRef.current) return;
+      setIframeCount(Math.max(0, Number(data.count) || 0));
+      if (typeof data.active === "number") setActive(data.active);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [iframeMode, iframeRef]);
 
   useEffect(() => {
     if (!request) {
       setOpen(false);
       clearHighlights();
+      if (iframeMode) sendFind("", options, 0);
       return;
     }
     if (request.token === handledTokenRef.current) return;
@@ -91,7 +145,7 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
     } else {
       pendingFocusRef.current = true;
     }
-  }, [request]);
+  }, [request, iframeMode, options, sendFind]);
 
   /** 查找输入框的 ref callback：DOM 提交时同步消费待聚焦标记。 */
   const focusSearchInput = (el: HTMLInputElement | null): void => {
@@ -105,6 +159,16 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
   // 输入、选项或预览内容变化后重算匹配。
   useEffect(() => {
     if (!open) return;
+    const regexInvalid = Boolean(term) && options.regex && buildSearchRegex(term, options) === null;
+    setInvalid(regexInvalid);
+    if (iframeMode) {
+      if (regexInvalid) {
+        setIframeCount(0);
+        return;
+      }
+      const timer = setTimeout(() => sendFind(term, options, 0), 80);
+      return () => clearTimeout(timer);
+    }
     const timer = setTimeout(() => {
       const host = containerRef.current;
       const regexInvalid = Boolean(term) && options.regex && buildSearchRegex(term, options) === null;
@@ -134,10 +198,11 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
       api?.registry.set(ALL_HIGHLIGHT, api.create(ranges));
     }, 80);
     return () => clearTimeout(timer);
-  }, [open, term, options, contentKey, containerRef]);
+  }, [open, term, options, contentKey, containerRef, iframeMode, sendFind]);
 
-  // 当前匹配单独高亮，并滚动到可视区。
+  // 当前匹配单独高亮，并滚动到可视区。iframe 模式由 iframe 内脚本负责。
   useEffect(() => {
+    if (iframeMode) return;
     if (!open || matches.length === 0) {
       highlightApi()?.registry.delete(ACTIVE_HIGHLIGHT);
       return;
@@ -149,7 +214,7 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
     (range.startContainer.parentElement ?? containerRef.current)?.scrollIntoView({
       block: "center",
     });
-  }, [open, active, matches, containerRef]);
+  }, [open, active, matches, containerRef, iframeMode]);
 
   useEffect(() => clearHighlights, []);
 
@@ -161,12 +226,17 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
       event.preventDefault();
       setOpen(false);
       clearHighlights();
+      if (iframeMode) sendFind("", options, 0);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open]);
+  }, [open, iframeMode, options, sendFind]);
 
   const step = (direction: 1 | -1): void => {
+    if (iframeMode) {
+      sendFind(term, options, active + direction);
+      return;
+    }
     if (matches.length === 0) return;
     setActive((current) => (current + direction + matches.length) % matches.length);
   };
@@ -174,6 +244,7 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
   const close = (): void => {
     setOpen(false);
     clearHighlights();
+    if (iframeMode) sendFind("", options, 0);
   };
 
   if (!open) return null;
@@ -245,14 +316,16 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
           ab
         </button>
         <span className="search-count" aria-live="polite">
-          {invalid ? t("正则无效") : `${matches.length === 0 ? 0 : active + 1} / ${matches.length}`}
+          {invalid
+            ? t("正则无效")
+            : `${iframeMode ? (iframeCount === 0 ? 0 : active + 1) : matches.length === 0 ? 0 : active + 1} / ${iframeMode ? iframeCount : matches.length}`}
         </span>
         <button
           type="button"
           className="find-icon"
           aria-label={t("上一个")}
           title={t("上一个（Shift+Enter）")}
-          disabled={matches.length === 0}
+          disabled={iframeMode ? iframeCount === 0 : matches.length === 0}
           onClick={() => step(-1)}
         >
           <Icon name="arrow-up" size={14} />
@@ -262,7 +335,7 @@ export function PreviewSearchPanel({ containerRef, request, contentKey }: Previe
           className="find-icon"
           aria-label={t("下一个")}
           title={t("下一个（Enter）")}
-          disabled={matches.length === 0}
+          disabled={iframeMode ? iframeCount === 0 : matches.length === 0}
           onClick={() => step(1)}
         >
           <Icon name="arrow-down" size={14} />

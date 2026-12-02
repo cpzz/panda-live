@@ -52,7 +52,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
 
     // 默认进入预览：iframe  sandbox 渲染完整 HTML。
     const frame = page.locator(".html-preview-frame");
-    await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+    await expect(frame).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
     const inner = page.frameLocator(".html-preview-frame");
     await expect(inner.locator("h1#title")).toHaveText("Rendered by JS", { timeout: 15_000 });
     await expect(page.locator(".html-preview-loading")).toHaveCount(0, { timeout: 1500 });

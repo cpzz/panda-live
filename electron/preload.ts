@@ -40,6 +40,11 @@ const api: PandaApi = {
   workspace: {
     open: (request) => invoke("workspace:open", request),
   },
+  html: {
+    openSession: (request) => invoke("html:openSession", request),
+    updateSession: (request) => invoke("html:updateSession", request),
+    closeSession: (request) => invoke("html:closeSession", request),
+  },
   git: {
     diff: (request) => invoke("git:diff", request),
     snapshot: (request) => invoke("git:snapshot", request),

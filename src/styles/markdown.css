@@ -757,6 +757,24 @@
   pointer-events: none;
 }
 
+/* 本地资源缺失时给出可见反馈，不阻断页面其余内容。 */
+.html-preview-errors {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(420px, 70%);
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+
 /* 主控件紧凑排列；右侧动作组用细分隔线与主控件区分，整体左右两端对齐。 */
 .diagram-zoom-primary,
 .diagram-zoom-actions {
