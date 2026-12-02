@@ -221,6 +221,8 @@ test("M32c：PDF 页码上下键即时跳页且输入宽度稳定", async () => 
     await expect(page.locator(".tab-name")).toHaveText("sample.pdf");
 
     const viewer = page.locator(".pdf-viewer");
+    // 用例覆盖连续模式的滚动定位；默认单页，先切到连续。
+    await page.locator('.statusbar .pdf-view-mode-button[data-mode="continuous"]').click();
     await expect(viewer.locator(".pdf-page")).toHaveCount(12, { timeout: 30_000 });
     const pageJump = page.locator(".statusbar .pdf-page-jump");
     await expect(pageJump).toContainText("/ 12 页");

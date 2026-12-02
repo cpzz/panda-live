@@ -172,6 +172,8 @@
   "PDF 加载失败：{0}": "Failed to load PDF: {0}",
   "正在加载 PDF…": "Loading PDF…",
   "跳转到页": "Go to page",
+  "单页模式": "Single-page mode",
+  "连续模式": "Continuous mode",
   "页": "pages",
   "复位": "Reset",
   "段落格式": "Block formatting",

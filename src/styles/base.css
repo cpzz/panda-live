@@ -4173,6 +4173,18 @@ body.resizing * {
   min-height: 0;
 }
 
+/* 状态栏 PDF 显示模式切换：复用缩放动作按钮外观，两按钮紧贴，之后以 | 分隔页码控件。 */
+.pdf-view-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.pdf-view-mode-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* 页码控件与缩放控件一起 portal 到状态栏，保持单个紧凑控件行。 */
 .pdf-page-jump {
   display: inline-flex;

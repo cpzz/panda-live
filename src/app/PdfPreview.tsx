@@ -1,8 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
@@ -26,8 +28,38 @@ interface PageSlot {
   ratio: number;
 }
 
+/** PDF 显示模式：连续滚动全部页面，或一次只显示当前页。 */
+export type PdfViewMode = "continuous" | "single";
+
 /** PDF 数据来源：TeX 编译产物走自定义协议，磁盘文档走内存字节。 */
 export type PdfSource = { url: string } | { data: Uint8Array };
+
+/**
+ * 会话级 PDF 显示模式：模块变量跨所有预览实例共享，重启应用回到单页模式。
+ * 用 useSyncExternalStore 让已打开的多个 PDF 实例同步切换。
+ */
+let pdfViewMode: PdfViewMode = "single";
+const pdfViewModeListeners = new Set<() => void>();
+
+function setPdfViewMode(mode: PdfViewMode): void {
+  if (pdfViewMode === mode) return;
+  pdfViewMode = mode;
+  for (const listener of pdfViewModeListeners) listener();
+}
+
+function subscribePdfViewMode(listener: () => void): () => void {
+  pdfViewModeListeners.add(listener);
+  return () => pdfViewModeListeners.delete(listener);
+}
+
+function getPdfViewMode(): PdfViewMode {
+  return pdfViewMode;
+}
+
+function usePdfViewMode(): [PdfViewMode, (mode: PdfViewMode) => void] {
+  const mode = useSyncExternalStore(subscribePdfViewMode, getPdfViewMode, getPdfViewMode);
+  return [mode, setPdfViewMode];
+}
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
@@ -79,6 +111,9 @@ export function PdfPreview({
     1,
   );
   const [pageInput, setPageInput] = useState("1");
+  const [viewMode, setViewMode] = usePdfViewMode();
+  // 单页模式当前页：连续模式由滚动位置驱动，单页模式由页码控件/键盘驱动。
+  const [currentPage, setCurrentPage] = useState(1);
   // 区分「点击数字箭头」与「手动输入」：只有箭头触发的 change 才立即跳页。
   const pageSpinnerRef = useRef(false);
   const [theme, setTheme] = useState<AppTheme>(resolveTheme);
@@ -96,6 +131,7 @@ export function PdfPreview({
     setError(null);
     // 不再在此重置 zoom：比例由 usePreviewZoomMemory 按文档键恢复，避免每次加载都归 100%。
     setPageInput("1");
+    setCurrentPage(1);
 
     const load = async (): Promise<void> => {
       const [pdfjs, workerModule] = await Promise.all([
@@ -267,27 +303,31 @@ export function PdfPreview({
       observer.observe(target);
     }
 
-    // 当前页跟踪：滚动时更新页码输入框，便于跳转。见 doc/design.md §13.4。
-    const syncCurrentPage = (): void => {
+    // 当前页跟踪：连续模式滚动时更新页码输入框与单页模式起始页。见 doc/design.md §13.4。
+    // 单页模式只有一页在 DOM 中，滚动同步无意义，且会覆盖键盘/按钮翻页的页码。
+    let removeScrollSync: (() => void) | undefined;
+    if (viewMode === "continuous") {
       const scroller = scrollRef.current;
-      if (!scroller) return;
-      const scrollerTop = scroller.getBoundingClientRect().top;
-      let current = 1;
-      for (const child of host.children) {
-        const element = child as HTMLElement;
-        const page = Number(element.dataset.page);
-        if (!page) continue;
-        if (element.getBoundingClientRect().top - scrollerTop <= 96) current = page;
-        else break;
-      }
-      // 滚动跟随：输入框始终显示视口顶部所在页（值不变时 React 跳过渲染）。
-      setPageInput((prev) => (prev === String(current) ? prev : String(current)));
-    };
-    const scroller = scrollRef.current;
-    scroller?.addEventListener("scroll", syncCurrentPage, { passive: true });
-    syncCurrentPage();
+      const syncCurrentPage = (): void => {
+        if (!scroller) return;
+        const scrollerTop = scroller.getBoundingClientRect().top;
+        let current = 1;
+        for (const child of host.children) {
+          const element = child as HTMLElement;
+          const page = Number(element.dataset.page);
+          if (!page) continue;
+          if (element.getBoundingClientRect().top - scrollerTop <= 96) current = page;
+          else break;
+        }
+        // 滚动跟随：输入框显示视口顶部所在页（值不变时 React 跳过渲染）。
+        setPageInput((prev) => (prev === String(current) ? prev : String(current)));
+        setCurrentPage((prev) => (prev === current ? prev : current));
+      };
+      scroller?.addEventListener("scroll", syncCurrentPage, { passive: true });
+      syncCurrentPage();
+      removeScrollSync = () => scroller?.removeEventListener("scroll", syncCurrentPage);
+    }
 
-    // 分栏拖动会改变页面宽度，按新宽度重绘已渲染页面，避免位图被拉伸。
     let lastWidth = host.clientWidth;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     const resizeObserver = new ResizeObserver(() => {
@@ -313,12 +353,26 @@ export function PdfPreview({
       cancelled = true;
       observer.disconnect();
       resizeObserver.disconnect();
-      scroller?.removeEventListener("scroll", syncCurrentPage);
+      removeScrollSync?.();
       if (resizeTimer) clearTimeout(resizeTimer);
       for (const task of tasks) task.cancel();
       tasks.clear();
     };
-  }, [slots, zoom, baseWidth]);
+    // 单页模式用当前页作为渲染键；连续模式的当前页由滚动同步驱动，不参与依赖，
+    // 否则滚动时 setCurrentPage 会反复重建渲染任务与 IntersectionObserver。
+  }, [slots, zoom, baseWidth, viewMode, viewMode === "single" ? currentPage : 0]);
+
+  // 从单页切回连续：先把当前页滚动到视口顶部，再让滚动同步据此更新页码，
+  // 否则沿用单页模式的 scrollTop=0 会被同步成第 1 页。
+  const previousViewMode = useRef(viewMode);
+  useEffect(() => {
+    if (previousViewMode.current === "single" && viewMode === "continuous" && total > 0) {
+      pagesRef.current
+        ?.querySelector<HTMLElement>(`[data-page="${currentPage}"]`)
+        ?.scrollIntoView({ block: "start" });
+    }
+    previousViewMode.current = viewMode;
+  }, [viewMode, currentPage, total]);
 
   const changeZoom = (value: number): void => {
     setZoom(clampZoom(value / 100));
@@ -364,16 +418,24 @@ export function PdfPreview({
   };
   useFitWidthResize(scrollRef, mode, applyFitWidth, baseWidth);
 
-  /** 跳转到指定页（表单提交；越界夹取）。 */
-  const goToPage = (raw: string): void => {
-    const target = Number.parseInt(raw, 10);
-    if (!Number.isFinite(target)) return;
-    const bounded = Math.min(Math.max(1, target), Math.max(1, total));
-    pagesRef.current
-      ?.querySelector<HTMLElement>(`[data-page="${bounded}"]`)
-      ?.scrollIntoView({ block: "start" });
-    setPageInput(String(bounded));
-  };
+  /** 跳转到指定页（表单提交；越界夹取）。连续模式滚动定位，单页模式切换当前页。 */
+  const goToPage = useCallback(
+    (raw: string): void => {
+      const target = Number.parseInt(raw, 10);
+      if (!Number.isFinite(target)) return;
+      const bounded = Math.min(Math.max(1, target), Math.max(1, total));
+      setPageInput(String(bounded));
+      if (viewMode === "single") {
+        setCurrentPage(bounded);
+        scrollRef.current?.scrollTo({ top: 0 });
+      } else {
+        pagesRef.current
+          ?.querySelector<HTMLElement>(`[data-page="${bounded}"]`)
+          ?.scrollIntoView({ block: "start" });
+      }
+    },
+    [total, viewMode],
+  );
 
   /** 上下键直接跳页，不等回车；越界时夹取到首页/末页。 */
   const onPageKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -382,6 +444,23 @@ export function PdfPreview({
     const current = Number.parseInt(pageInput, 10);
     const base = Number.isFinite(current) ? current : 1;
     goToPage(String(base + (event.key === "ArrowUp" ? 1 : -1)));
+  };
+
+  /**
+   * 预览区聚焦时方向键翻页：Left/PageUp 上一页，Right/PageDown 下一页。
+   * 仅单页模式启用；连续模式的方向键留给页面自身滚动。
+   */
+  const onViewerKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (viewMode !== "single") return;
+    const delta =
+      event.key === "ArrowLeft" || event.key === "PageUp"
+        ? -1
+        : event.key === "ArrowRight" || event.key === "PageDown"
+          ? 1
+          : 0;
+    if (delta === 0) return;
+    event.preventDefault();
+    goToPage(String(currentPage + delta));
   };
 
   /** 原生数字箭头区域在输入框右侧约 20px；记录点击来源以区分手动输入。 */
@@ -409,6 +488,31 @@ export function PdfPreview({
     <div className="pdf-stack">
       {total > 0 && (
         <StatusZoomToolbar visible={zoomVisible}>
+          <span className="pdf-view-mode-switch">
+            <button
+              type="button"
+              className="icon-button zoom-action-button pdf-view-mode-button"
+              data-mode="continuous"
+              title={t("连续模式")}
+              aria-label={t("连续模式")}
+              disabled={viewMode === "continuous"}
+              onClick={() => setViewMode("continuous")}
+            >
+              <Icon name="list" />
+            </button>
+            <button
+              type="button"
+              className="icon-button zoom-action-button pdf-view-mode-button"
+              data-mode="single"
+              title={t("单页模式")}
+              aria-label={t("单页模式")}
+              disabled={viewMode === "single"}
+              onClick={() => setViewMode("single")}
+            >
+              <Icon name="file" />
+            </button>
+          </span>
+          <span className="statusbar-divider" aria-hidden="true" />
           <form
             className="pdf-page-jump"
             onSubmit={(event) => {
@@ -462,10 +566,18 @@ export function PdfPreview({
           )}
         </StatusZoomToolbar>
       )}
-      <div className={`pdf-viewer${invert ? " pdf-invert" : ""}`} ref={scrollRef}>
+      <div
+        className={`pdf-viewer${invert ? " pdf-invert" : ""}`}
+        ref={scrollRef}
+        tabIndex={viewMode === "single" ? 0 : -1}
+        onKeyDown={onViewerKeyDown}
+      >
         {progress === 0 && <p className="placeholder">{t("正在加载 PDF…")}</p>}
         <div className="pdf-pages" ref={pagesRef} style={{ width: baseWidth, zoom }}>
-          {slots.map((slot) => (
+          {(viewMode === "single"
+            ? slots.filter((slot) => slot.pageNumber === currentPage)
+            : slots
+          ).map((slot) => (
             <div
               key={slot.pageNumber}
               className="pdf-page"
