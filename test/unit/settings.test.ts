@@ -19,16 +19,26 @@ describe("设置合并", () => {
   it("非法值被校正到默认值与范围内", () => {
     const merged = mergeSettings({
       appearance: { theme: "purple", fontSize: 100 },
-      editor: { autoSave: "yes", tabSize: 0, eol: "crlf-ish" },
+      editor: { autoSave: "yes", autoSaveDelay: 99, tabSize: 0, eol: "crlf-ish" },
       privacy: { logLevel: "verbose" },
     });
     expect(merged.appearance.theme).toBe("light");
     expect(merged.appearance.fontSize).toBe(28);
     expect(merged.editor.autoSave).toBe(true);
+    expect(merged.editor.autoSaveDelay).toBe(30);
     expect(merged.editor.tabSize).toBe(1);
     expect(merged.editor.eol).toBe("preserve");
     expect(merged.privacy.logLevel).toBe("info");
     expect(merged.schemaVersion).toBe(SETTINGS_SCHEMA_VERSION);
+  });
+
+  it("自动保存延迟默认 10 s 并限制在 5 s 到 30 s", () => {
+    expect(DEFAULT_SETTINGS.editor.autoSaveDelay).toBe(10);
+    expect(mergeSettings(undefined).editor.autoSaveDelay).toBe(10);
+    expect(mergeSettings({ editor: { autoSaveDelay: 1 } }).editor.autoSaveDelay).toBe(5);
+    expect(mergeSettings({ editor: { autoSaveDelay: 60 } }).editor.autoSaveDelay).toBe(30);
+    expect(mergeSettings({ editor: { autoSaveDelay: 12 } }).editor.autoSaveDelay).toBe(12);
+    expect(mergeSettings({ editor: { autoSaveDelay: "7" } }).editor.autoSaveDelay).toBe(10);
   });
 
   it("Markdown 图片最大宽度默认 50% 并限制在 30% 到 100%", () => {

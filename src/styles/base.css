@@ -259,7 +259,9 @@ button {
 /* 工具栏（合并标题栏）：空白区可拖拽窗口，按钮保持可点；见 doc/design.md §12.2。 */
 .toolbar {
   flex: 0 0 auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  position: relative;
   align-items: center;
   gap: 2px;
   height: 40px;
@@ -284,14 +286,36 @@ button {
   -webkit-app-region: no-drag;
 }
 
+/* 标题栏左右操作区：两栏等宽，按钮分别贴在两端。 */
+.toolbar-start,
+.toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toolbar-start {
+  justify-self: start;
+}
+
+.toolbar-end {
+  justify-self: end;
+}
+
+/* 品牌相对整个窗口居中：右侧为系统按钮预留的 padding 不参与居中计算。 */
 .brand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
   gap: 7px;
   height: 24px;
   padding: 0 2px;
+  pointer-events: none;
 }
 
 .brand-name {
@@ -304,52 +328,6 @@ button {
 
 .brand-mark-large {
   filter: drop-shadow(0 8px 20px rgba(15, 20, 25, 0.16));
-}
-
-/* 工具栏中间的文档标题（替代原生标题栏文字）。 */
-.toolbar-doc {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 6px;
-}
-
-.toolbar-doc-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  opacity: 0;
-}
-
-.toolbar-doc.dirty .toolbar-doc-dot {
-  opacity: 1;
-}
-
-.toolbar-doc-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-base);
-  font-weight: 600;
-}
-
-.toolbar-doc-name.empty {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-/* 文件名后的保存按钮：仅在文档有改动时出现，尺寸紧凑。
-   用复合选择器压过后置的 .toolbar-icon（30×28）与 .icon-button（padding）。 */
-.toolbar-icon.toolbar-doc-save {
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  padding: 0;
 }
 
 /* 自定义 tooltip：150ms 延迟出现，键盘 focus 也可触发；替代原生 title。 */
@@ -390,12 +368,7 @@ button {
   transition-delay: 150ms;
 }
 
-/* 工具栏 */
-.toolbar-spacer {
-  flex: 1 1 auto;
-  min-width: 8px;
-}
-
+/* 工具栏图标按钮 */
 .toolbar-icon {
   display: inline-flex;
   align-items: center;
@@ -417,13 +390,9 @@ button {
   background: var(--border);
 }
 
-/* 边栏折叠时移入工具栏的标签图标：选中态用 accent 色标记，徽标显示 Git 变更数。 */
+/* 边栏折叠时移入工具栏的标签图标：不高亮选中项，徽标显示 Git 变更数。 */
 .toolbar-tab {
   position: relative;
-}
-
-.toolbar-tab.active {
-  color: var(--accent);
 }
 
 .toolbar-tab-badge {
@@ -3763,7 +3732,7 @@ body.resizing * {
 }
 
 .settings-row input[type="number"] {
-  width: 92px;
+  width: 80px;
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
@@ -3925,8 +3894,9 @@ body.resizing * {
   color: var(--accent-fg);
 }
 
+/* 下拉框使用固定合适宽度：短选项不显得空旷，长选项也能完整显示，切换选项时宽度不变。 */
 .settings-row .themed-select {
-  width: 260px;
+  width: 160px;
   max-width: 62%;
 }
 

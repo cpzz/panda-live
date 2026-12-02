@@ -203,13 +203,27 @@ export function SettingsDialog({
               <>
                 <h3 className="settings-pane-title">{t("编辑")}</h3>
                 <label className="settings-row">
-                  <span>{t("自动保存（停止输入 10 s）")}</span>
+                  <span>{t("自动保存")}</span>
                   <input
                     type="checkbox"
                     checked={draft.editor.autoSave}
                     onChange={(event) => patch("editor", { autoSave: event.target.checked })}
                   />
                 </label>
+                <label className="settings-row">
+                  <span>{t("自动保存延迟（秒）")}</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={30}
+                    step={1}
+                    value={draft.editor.autoSaveDelay}
+                    onChange={(event) => patch("editor", { autoSaveDelay: Number(event.target.value) })}
+                  />
+                </label>
+                <p className="settings-note">
+                  {t("停止输入达到设定秒数后自动写盘；无论自动保存是否开启，均可随时按 Ctrl+S 保存文件。")}
+                </p>
                 <label className="settings-row">
                   <span>{t("Tab 宽度")}</span>
                   <input

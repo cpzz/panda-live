@@ -89,7 +89,6 @@
   "仅 PlantUML / Mermaid 文档支持导出 SVG": "SVG export is only available for PlantUML / Mermaid documents",
   "已导出 SVG：{0}": "Exported SVG: {0}",
   "新建文档": "New Document",
-  "保存文件": "Save File",
   "查找替换": "Find and Replace",
   "隐藏改动": "Hide Changes",
   "显示改动": "Show Changes",

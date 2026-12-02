@@ -382,7 +382,7 @@ DM -> PM: toEditor + EditorState
 DM --> UI: Tab ready
 User -> PM: 输入
 PM -> DM: transaction（dirty=true）
-DM -> DM: 自动保存防抖（默认 10 s）
+DM -> DM: 自动保存防抖（可配置 5–30 s，默认 10 s）
 DM -> FA: fromEditor(doc)
 FA --> DM: markdown
 DM -> BR: fs:writeText(path, content, baseHash)
@@ -1255,7 +1255,7 @@ IME：组合输入期间禁用 input rules 与自定义 keymap；`compositionend
 
 ### 12.4 自动保存与恢复
 
-- 自动保存（写盘）默认开启：有路径的文档在停止输入 10 s 后原子写入磁盘；未命名文档不写盘，仅更新草稿。可在设置中关闭；关闭后仍保留草稿备份。
+- 自动保存（写盘）默认开启：有路径的文档在停止输入后可配置秒数（设置中 5–30 s，默认 10 s）后原子写入磁盘；未命名文档不写盘，仅更新草稿。可在设置中关闭；关闭后仍保留草稿备份，且随时可按 Ctrl+S 手动保存。
 - 草稿备份始终开启：`docChanged` 后 30 s 防抖写入 `userData/backups/<draftKey>.json`，包含路径、序列化结果、光标、时间戳；默认保留 7 天。已保存文档的 `draftKey = sha256(realpath)` 前 16 位，未命名文档使用随机 ID 并在草稿内记录路径。`draftKey` 仅用于草稿与恢复，与 `DocumentRecord.id`（会话内 ID）无关。
 - 正常关闭时删除对应草稿；异常退出后启动扫描，提供“恢复/丢弃”。
 - 草稿与缓存仅写入 `userData`，不写入文档目录，不上传。
@@ -1502,7 +1502,7 @@ form-action 'none';
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│ 工具栏/标题栏 熊猫 ▣ | + 📂 💾 | doc.md • | Git ⌘ ⚙ —□× │
+│ ▣ 折叠     |        熊猫 Panda Live        |     + ⚙ —□× │
 ├──────────┬──────────────────────────────────────────────┤
 │ 标签栏    │ [doc.md ×] [main.tex ×]                  [+] │
 │ 工作区    ├──────────────────────────────────────────────┤
@@ -1515,8 +1515,8 @@ form-action 'none';
 └─────────────────────────────────────────────────────────┘
 ```
 
-- 标题栏与工具栏合并为一条 40px：Windows/Linux 用 `titleBarStyle: hidden` + `titleBarOverlay`（系统按钮悬浮右侧，`titlebar-area-*` 环境变量避让），macOS 用 `hiddenInset`；空白区可拖拽/双击最大化，中间显示文档名与未保存圆点，语言切换等低频入口收进设置。
-- 状态栏为中性底色 24px，只放高频状态与开关；品牌绿只用于活动态。
+- 标题栏与工具栏合并为一条 40px：Windows/Linux 用 `titleBarStyle: hidden` + `titleBarOverlay`（系统按钮悬浮右侧，`titlebar-area-*` 环境变量避让），macOS 用 `hiddenInset`；空白区可拖拽/双击最大化。三栏布局：折叠开关固定在最左，应用图标与铭牌居中，新建/设置等入口靠右；文档名、保存按钮与未保存圆点已从标题栏移除，未保存状态仅保留在标签页圆点与状态栏。
+- 状态栏为中性底色 24px，只放高频状态与开关；品牌绿只用于活动态。左侧文档路径悬停以气泡显示完整路径，避免窄窗口下截断。
 
 - 左侧工作区可折叠；编辑区可切换 WYSIWYG / 源码 / 双栏。
 - 工作区下方提供大纲面板：Markdown 取标题层级，LaTeX 取 `\section` 等层级；代码格式取类/函数/方法等符号，JSON/YAML/TOML/INI 取嵌套键路径，XML/HTML/SVG 取有结构意义的标签，CSS 取 `@` 规则与选择器，SQL 取 `CREATE`/`ALTER` 对象，Mermaid/PlantUML 取图声明与子图/参与者；点击跳转。面板本身无独立标题行与折叠按钮，折叠通过各分类组头进行。支持格式由 `formats/outline.ts` 的 `OUTLINE_FORMATS` 统一声明，与格式能力位 `capabilities.outline` 保持一致。Word（docx）是二进制只读格式中的例外：无源码可解析，大纲由 `render/office/docx-outline.ts` 在 docx-preview 渲染完成后提取。先读包内 `word/styles.xml`，按 `w:outlineLvl`、内建 `Heading N` / 中文「标题 1」「标题一」名称与样式 ID、`w:basedOn` 继承链得到「样式 css class → 层级」；再遍历真实渲染 DOM 的 `<p>`（docx-preview 把段落一律渲染为 `<p>`，样式名转为 `office-docx_<styleId>` class）按展示顺序生成 `OutlineItem` 并打 `data-docx-heading` 序号。语义提取**结果为空**时依次兜底（注意 Word 默认 `styles.xml` 常含 Heading1–9 定义但文档段落一个都没用，不能只看样式表有没有层级就跳过兜底）：段落自身 `w:outlineLvl`（无标题样式，按文本匹配 DOM）、字号/加粗启发式、纯加粗启发式——因为很多真实 Word 文档不用标题样式。启发式同时读两条来源：段落 inline `font-size`，以及 `styles.xml` 的 `w:sz`/`w:szCs`（半点转 pt）与 `w:b`，经 `w:basedOn` 继承链补全后按 `office-docx_<styleId>` class 映射（docx-preview 把自定义样式的字号写进注入的 `<style>`、DOM 上不留 inline 样式，只查 inline 会全漏）。正文基准字号先按段落数取众数、并列时按文本长度加权、每种字号只出现一次时取最小值，避免短文档把大标题误判为正文；比基准大或「更大且加粗且文本短」的段落按字号降序映射层级，最多 6 级。字号也无差异时最后按加粗推断：整段短文本（≤100 字）几乎全加粗视为一级标题，段首连续加粗且带编号前缀（`1.` / `一、` / `(1)` 等，≤30 字）视为二级标题；跳过自动编号列表（`office-docx-num-*` class）与表格单元格（表头常整格加粗）。侧栏点击时用 `scrollElementToRatio` 滚动到对应段落（无源码行号，不显示行号 tooltip），大纲随文档渲染完成回调上报、切换文档即清空。其余二进制格式（PDF/图片/Excel）、无结构文本与 MathML 不提供大纲。大纲项标注各语言的具体语法类型（类/结构体/接口/枚举/命名空间/模块/函数/方法/键/节/标签/选择器/`@` 规则/表/视图/子图等），另归入用于选图标的粗分类：除 Markdown/LaTeX 纯标题树（维持文档顺序并保留层级缩进）外，所有格式的大纲都按具体语法类型分组、每个分类项都归入对应分类之下（即便只有一种类型，如 JS/Go 纯函数文件也显示「函数」分类），组间以空白分隔（不用分隔线），组头文字加粗且可展开/折叠（箭头在分类名前，不带图标）、计数为纯数字（无圆环），分组视图顶部提供一条只含分类下拉框的工具栏（参考工作区的文件夹定位）：选中分类后展开并滚动定位到该分类、随后复位占位项，纯标题树不显示；组内子项带「文件轮廓 + 类型英文首字母」图标（类 → C、枚举 → E、函数 → F，由 `icons.tsx` 的 `OutlineSymbolIcon` 渲染），且缩进统一（不按层级），方向键自动跳过折叠项。所有支持大纲的格式在点击大纲项后都把目标置于显示区约 1/3 高度处、便于阅读上下文：源码/分栏模式用 `setCursorAtRatio`（内部用 CodeMirror 官方 `EditorView.scrollIntoView({ y: "start", yMargin })`，margin 由 `ratioMargin` 算成视口高的 1/3；这样目标行不在当前视口、尚未被虚拟滚动渲染时也能先滚动到位再定位，不用 `coordsAtPos` 手动算 scrollTop——后者对未渲染行返回 null 会导致远处目标跳不过去），所见即所得与 Markdown 预览用共享的 `scrollElementToRatio`（`shared/scroll.ts`），预览下无标题 DOM 的格式（SVG/图表/LaTeX 等）切回源码按行号定位；源码跳转 effect 位于编辑器创建/模式切换 reset 之后并限定源码类模式，避免 preview→source 切换的 state 重建清掉刚设置的光标、或切到预览时重放旧跳转抢焦点。
@@ -1553,11 +1553,11 @@ CSS 变量定义：
 
 - 正文与界面使用系统 UI 字体栈（`system-ui` → `Segoe UI` / `PingFang SC` / `Microsoft YaHei`），代码与编辑器使用系统等宽字体栈（`ui-monospace` → `Cascadia Code` / `SF Mono` / `Consolas`）；不打包字体文件，跨平台观感由系统栈保证。
 - 主题单源：`base.css` 中 `:root` 为浅色值、`:root[data-theme="dark"]` 为深色值；八套渐变磨砂色板独立定义在 `glass.css`，用户主题设置直接写入 `data-theme`。内容渲染按色板映射为浅色或深色，原生文件对话框同步对应的明暗模式。
-- 标题栏与工具栏合并：Windows/Linux 使用 `titleBarStyle: hidden` + `titleBarOverlay` 保留系统窗口按钮，macOS 使用 `hiddenInset`；工具栏空白区可拖拽窗口，中间显示文档名与未保存状态。
+- 标题栏与工具栏合并：Windows/Linux 使用 `titleBarStyle: hidden` + `titleBarOverlay` 保留系统窗口按钮，macOS 使用 `hiddenInset`；工具栏空白区可拖拽窗口，三栏布局使品牌居中、折叠开关靠左，文档名与保存状态不再占用标题栏。
 
 ### 15.3 设置
 
-分组：外观（主题、界面语言、字号、图表适配宽度〔图片类预览与放大窗口的初始缩放〕、Markdown 图片最大宽度〔内嵌图片与渲染 SVG 的正文宽度〕）、编辑（自动保存、Tab、换行、行号、粘贴为 Markdown、键位方案）、数学（宏、单美元内联公式开关、默认渲染）、图表（缓存上限；图表主题永远跟随应用主题）、LaTeX（引擎路径、编译超时）、Git（默认显示改动、默认对比基线、Git 命令、拉取策略、获取清理远程分支、网络超时、自动刷新、历史每页条数）、扩展（已安装扩展、启用状态、安装/卸载、扩展设置）、隐私（日志级别）。设置对话框「保存」写盘成功后关闭窗口；关闭也可走 Esc、遮罩或标题栏关闭按钮。
+分组：外观（主题、界面语言、字号、图表适配宽度〔图片类预览与放大窗口的初始缩放〕、Markdown 图片最大宽度〔内嵌图片与渲染 SVG 的正文宽度〕）、编辑（自动保存开关与延迟〔5–30 s，默认 10 s〕、Tab、换行、行号、粘贴为 Markdown、键位方案）、数学（宏、单美元内联公式开关、默认渲染）、图表（缓存上限；图表主题永远跟随应用主题）、LaTeX（引擎路径、编译超时）、Git（默认显示改动、默认对比基线、Git 命令、拉取策略、获取清理远程分支、网络超时、自动刷新、历史每页条数）、扩展（已安装扩展、启用状态、安装/卸载、扩展设置）、隐私（日志级别）。设置对话框「保存」写盘成功后关闭窗口；关闭也可走 Esc、遮罩或标题栏关闭按钮。
 
 设置文件带 `schemaVersion`；启动时按版本迁移，未知字段保留。
 

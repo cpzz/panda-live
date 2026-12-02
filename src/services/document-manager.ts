@@ -15,13 +15,13 @@ import type {
 import { detectFormatEntry, formatHasPreview } from "../extensions/registry";
 import { isBinaryFormat } from "../formats/registry";
 import { parseMarkdown } from "../formats/markdown/parse";
-import type { SaveEol } from "../shared/settings";
+import { DEFAULT_SETTINGS, type SaveEol } from "../shared/settings";
 import { decideOpenPolicy, preferSourceByBlocks } from "./open-policy";
 import { confirmDialog, requestConfirm } from "./confirm-dialog";
 
 export type { EditorMode };
 
-const AUTOSAVE_DELAY_MS = 10_000;
+const AUTOSAVE_DELAY_MS = DEFAULT_SETTINGS.editor.autoSaveDelay * 1000;
 const DRAFT_DELAY_MS = 30_000;
 const SESSION_INTERVAL_MS = 15_000;
 
@@ -154,6 +154,7 @@ export class DocumentManager {
   private readonly autosaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private autoSaveEnabled = true;
+  private autoSaveDelayMs = AUTOSAVE_DELAY_MS;
   private saveEol: SaveEol = "preserve";
   private modeSwitchNoticeShown = false;
   /** 每个文档最近一次使用的视图模式；切换标签时恢复，模式不适用时回落源码。 */
@@ -175,6 +176,11 @@ export class DocumentManager {
       for (const timer of this.autosaveTimers.values()) clearTimeout(timer);
       this.autosaveTimers.clear();
     }
+  }
+
+  /** 设置中的自动保存延迟（秒）；新值只作用于此后安排的写盘，已排队的不变。 */
+  setAutoSaveDelay(seconds: number): void {
+    this.autoSaveDelayMs = Math.min(30, Math.max(5, seconds)) * 1000;
   }
 
   /** 设置中的换行符策略：`preserve` 沿用文件已有换行。 */
@@ -1051,7 +1057,7 @@ export class DocumentManager {
       this.autosaveTimers.delete(id);
       const current = this.findDocument(id);
       if (current?.dirty) void this.saveDocument(id, true);
-    }, AUTOSAVE_DELAY_MS);
+    }, this.autoSaveDelayMs);
     this.autosaveTimers.set(id, timer);
   }
 

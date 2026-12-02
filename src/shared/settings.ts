@@ -79,6 +79,8 @@ export interface Settings {
   editor: {
     /** 有路径的文档在停止输入后自动写盘。 */
     autoSave: boolean;
+    /** 自动保存延迟（秒）：停止输入后等待写盘的时间，范围 5–30。 */
+    autoSaveDelay: number;
     tabSize: number;
     /** Tab 键输出空格（true）或硬制表符（false）。 */
     insertSpaces: boolean;
@@ -141,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: { theme: "light", fontSize: 15, diagramFitWidth: true, markdownImageMaxWidth: 50, language: "zh" },
   editor: {
     autoSave: true,
+    autoSaveDelay: 10,
     tabSize: 2,
     insertSpaces: true,
     showLineNumbers: true,
@@ -228,6 +231,12 @@ export function mergeSettings(raw: unknown): Settings {
     editor: {
       ...editor,
       autoSave: typeof editor.autoSave === "boolean" ? editor.autoSave : DEFAULT_SETTINGS.editor.autoSave,
+      autoSaveDelay: pickNumber(
+        editor.autoSaveDelay,
+        DEFAULT_SETTINGS.editor.autoSaveDelay,
+        5,
+        30,
+      ),
       tabSize: pickNumber(editor.tabSize, DEFAULT_SETTINGS.editor.tabSize, 1, 8),
       insertSpaces:
         typeof editor.insertSpaces === "boolean"

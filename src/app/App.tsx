@@ -2240,6 +2240,7 @@ export function App() {
     const bootstrap = async (): Promise<void> => {
       const loaded = await settingsStore.load();
       manager.setAutoSave(loaded.editor.autoSave);
+      manager.setAutoSaveDelay(loaded.editor.autoSaveDelay);
       manager.setSaveEol(loaded.editor.eol);
       manager.ensureSessionTimer();
       await refreshExtensionFormats();
@@ -2643,98 +2644,76 @@ export function App() {
     <StatusZoomSlotContext.Provider value={zoomSlotEl}>
     <div className="app" ref={appRef}>
       <header className="toolbar">
+        {/* 三栏布局：左侧折叠开关、中间品牌、右侧操作按钮；品牌相对窗口居中。 */}
+        <div className="toolbar-start">
+          {/* 折叠/展开边栏：单一开关，图标随状态切换，固定在标题栏最左。 */}
+          <button
+            type="button"
+            className="icon-button toolbar-icon"
+            aria-label={workspace.visible ? t("折叠工作区") : t("展开工作区")}
+            data-tip={workspace.visible ? t("折叠工作区") : t("展开工作区")}
+            onClick={() => workspaces.setVisible(!workspace.visible)}
+          >
+            <Icon name={workspace.visible ? "sidebar-close" : "sidebar-open"} />
+          </button>
+          {/* 边栏折叠时，在开关后用 | 分隔并把各标签图标移到后面；点图标展开并切换到对应标签。 */}
+          {!workspace.visible && (
+            <>
+              <span className="toolbar-divider" aria-hidden="true" />
+              {(["files", "outline", "source-control"] as const).map((key) => {
+                const label =
+                  key === "files" ? t("工作区") : key === "outline" ? t("大纲") : t("Git");
+                const count = key === "source-control" ? gitState.snapshot?.changes.length ?? 0 : 0;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="icon-button toolbar-icon toolbar-tab"
+                    aria-label={label}
+                    aria-pressed={sidebarTab === key}
+                    data-tip={label}
+                    onClick={() => {
+                      setSidebarTab(key);
+                      workspaces.setVisible(true);
+                    }}
+                  >
+                    <Icon name={SIDEBAR_TAB_ICON[key]} />
+                    {count > 0 && <span className="toolbar-tab-badge">{count}</span>}
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
         <div className="brand" title="Panda Live">
           <PandaMark size={19} />
           <span className="brand-name">{t("Panda Live")}</span>
         </div>
-        {/* 折叠/展开边栏：单一开关，图标随状态切换；用 | 与品牌名分隔。 */}
-        <span className="toolbar-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className="icon-button toolbar-icon"
-          aria-label={workspace.visible ? t("折叠工作区") : t("展开工作区")}
-          data-tip={workspace.visible ? t("折叠工作区") : t("展开工作区")}
-          onClick={() => workspaces.setVisible(!workspace.visible)}
-        >
-          <Icon name={workspace.visible ? "sidebar-close" : "sidebar-open"} />
-        </button>
-        {/* 边栏折叠时，把各标签图标移到开关后，用 | 分隔；点图标展开并切换到对应标签。 */}
-        {!workspace.visible && (
-          <>
-            <span className="toolbar-divider" aria-hidden="true" />
-            {(["files", "outline", "source-control"] as const).map((key) => {
-              const label =
-                key === "files" ? t("工作区") : key === "outline" ? t("大纲") : t("Git");
-              const count = key === "source-control" ? gitState.snapshot?.changes.length ?? 0 : 0;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={
-                    sidebarTab === key
-                      ? "icon-button toolbar-icon toolbar-tab active"
-                      : "icon-button toolbar-icon toolbar-tab"
-                  }
-                  aria-label={label}
-                  aria-pressed={sidebarTab === key}
-                  data-tip={label}
-                  onClick={() => {
-                    setSidebarTab(key);
-                    workspaces.setVisible(true);
-                  }}
-                >
-                  <Icon name={SIDEBAR_TAB_ICON[key]} />
-                  {count > 0 && <span className="toolbar-tab-badge">{count}</span>}
-                </button>
-              );
-            })}
-          </>
-        )}
-        <div className="toolbar-spacer" />
-        <div className={active?.dirty ? "toolbar-doc dirty" : "toolbar-doc"}>
-          <span className="toolbar-doc-dot" aria-hidden="true" />
-          <span
-            className={active ? "toolbar-doc-name" : "toolbar-doc-name empty"}
-            title={active?.path ?? "Panda Live"}
+        <div className="toolbar-end">
+          {/* Git 显示模式入口已移到编辑区模式条最右侧的 git 按钮。见 §21.15。 */}
+          {/* 文档操作常驻顶层：新建文件；打开文件的入口在工作区工具栏。 */}
+          <button
+            type="button"
+            className="icon-button toolbar-icon tip-left"
+            aria-label={t("新建文件")}
+            data-tip={t("新建文件")}
+            onClick={() => manager.newDocument()}
           >
-            {active ? active.name : "Panda Live"}
-          </span>
-          {active?.dirty && (
-            <button
-              type="button"
-              className="icon-button toolbar-icon toolbar-doc-save"
-              aria-label={t("保存文件")}
-              data-tip={t("保存文件（Ctrl+S）")}
-              onClick={() => void manager.saveDocument(state.activeId ?? "")}
-            >
-              <Icon name="save" />
-            </button>
-          )}
+            <Icon name="file-plus" />
+          </button>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="icon-button toolbar-icon tip-left"
+            aria-label={t("设置")}
+            data-tip={t("设置（Ctrl+,）")}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="settings" />
+          </button>
+          {/* 与 Windows titleBarOverlay 的系统按钮（最小化/最大化/关闭）视觉分隔。 */}
+          <span className="toolbar-divider" aria-hidden="true" />
         </div>
-        <div className="toolbar-spacer" />
-        {/* Git 显示模式入口已移到编辑区模式条最右侧的 git 按钮。见 §21.15。 */}
-        {/* 文档操作常驻顶层：新建文件；打开文件的入口在工作区工具栏。 */}
-        <button
-          type="button"
-          className="icon-button toolbar-icon tip-left"
-          aria-label={t("新建文件")}
-          data-tip={t("新建文件")}
-          onClick={() => manager.newDocument()}
-        >
-          <Icon name="file-plus" />
-        </button>
-        <span className="toolbar-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className="icon-button toolbar-icon tip-left"
-          aria-label={t("设置")}
-          data-tip={t("设置（Ctrl+,）")}
-          onClick={() => setSettingsOpen(true)}
-        >
-          <Icon name="settings" />
-        </button>
-        {/* 与 Windows titleBarOverlay 的系统按钮（最小化/最大化/关闭）视觉分隔。 */}
-        <span className="toolbar-divider" aria-hidden="true" />
       </header>
 
       <div className="main-row">
@@ -3576,7 +3555,9 @@ export function App() {
       </div>
 
       <footer className="statusbar">
-        <span className="statusbar-name">{active?.path ?? t("就绪")}</span>
+        <span className="statusbar-name" title={active?.path ?? t("就绪")}>
+          {active?.path ?? t("就绪")}
+        </span>
         {gitState.snapshot?.inRepo && (
           <button
             type="button"
@@ -3720,6 +3701,7 @@ export function App() {
           const next = patch as Settings;
           const gitCommandChanged = next.git.command !== settings.git.command;
           manager.setAutoSave(next.editor.autoSave);
+          manager.setAutoSaveDelay(next.editor.autoSaveDelay);
           manager.setSaveEol(next.editor.eol);
           void settingsStore.update(next).then(() => {
             setSettingsOpen(false);

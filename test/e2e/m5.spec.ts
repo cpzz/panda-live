@@ -82,7 +82,7 @@ test("M5：示例扩展新增 .adoc 格式，禁用后回退纯文本", async ()
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("= 更新标题\n\n更新正文");
-    await page.getByRole("button", { name: "保存文件", exact: true }).click();
+    await page.keyboard.press("Control+s");
     await expect(page.locator(".tab-dot")).toHaveCount(0, { timeout: 10_000 });
     const saved = await fs.readFile(path0, "utf8");
     expect(saved).toContain("更新标题");

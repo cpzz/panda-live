@@ -54,7 +54,7 @@ test("M17：保存换行符与行号设置生效", async () => {
     await page.keyboard.type("缩进");
     const withTab = await page.locator(".cm-content").innerText();
     expect(withTab).toContain("    缩进");
-    await page.getByRole("button", { name: "保存文件", exact: true }).click();
+    await page.keyboard.press("Control+s");
     await expect(page.locator(".tab-dot")).toHaveCount(0, { timeout: 10_000 });
     await expect(page.locator(".statusbar")).toContainText("LF");
 
