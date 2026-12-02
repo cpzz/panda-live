@@ -422,8 +422,7 @@
   backdrop-filter: blur(10px) saturate(1.08);
 }
 
-:root[data-theme^="glass"] .tabstrip,
-:root[data-theme^="glass"] .mode-bar {
+:root[data-theme^="glass"] .tabstrip {
   background-color: var(--glass-bg);
   background-image: linear-gradient(180deg, var(--glass-highlight), transparent 70%);
   border-color: var(--glass-border);
@@ -431,8 +430,8 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
 }
 
-/* Keep tooltips inside the blurred mode bar above the editor pane. */
-:root[data-theme^="glass"] .mode-bar {
+/* Keep tooltips above the blurred tab strip. */
+:root[data-theme^="glass"] .tabstrip-modes {
   position: relative;
   z-index: 13;
 }
@@ -580,7 +579,6 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-theme^="glass"] .toolbar,
   :root[data-theme^="glass"] .tabstrip,
-  :root[data-theme^="glass"] .mode-bar,
   :root[data-theme^="glass"] .sidebar,
   :root[data-theme^="glass"] .statusbar,
   :root[data-theme^="glass"] .tab-menu,
@@ -686,7 +684,6 @@
 
   :root[data-theme^="glass"] .toolbar,
   :root[data-theme^="glass"] .tabstrip,
-  :root[data-theme^="glass"] .mode-bar,
   :root[data-theme^="glass"] .sidebar,
   :root[data-theme^="glass"] .statusbar,
   :root[data-theme^="glass"] .tab-menu,

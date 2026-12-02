@@ -1018,7 +1018,7 @@ test("M39：从 Git 栏再次打开已打开的文件进入差异视图", async 
     await page.keyboard.press("Control+O");
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("note.md");
     const previewButton = page
-      .locator(".mode-bar .mode-bar-modes")
+      .locator(".tabstrip-modes .mode-bar-modes")
       .getByRole("button", { name: "预览", exact: true });
     await expect(previewButton).toHaveAttribute("aria-pressed", "true");
 

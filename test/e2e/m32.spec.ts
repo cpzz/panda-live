@@ -66,7 +66,7 @@ test("M32：打开 PDF 文档显示只读预览", async () => {
     await expect(viewer.locator("canvas")).toBeVisible({ timeout: 30_000 });
 
     // 只读 PDF：没有可切换的文本模式，顶部模式条整体隐藏。
-    await expect(page.locator(".mode-bar")).toHaveCount(0);
+    await expect(page.locator(".tabstrip-modes")).toHaveCount(0);
     await expect(page.locator(".statusbar")).toContainText("PDF");
     await expect(page.locator(".statusbar")).toContainText("只读");
 

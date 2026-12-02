@@ -101,7 +101,7 @@ test("M45：Word 只读预览（连续流式、缩放与大纲）", async () => 
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("doc.docx");
 
     // 二进制只读：模式条隐藏，状态栏 Word · 只读。
-    await expect(page.locator(".mode-bar")).toHaveCount(0);
+    await expect(page.locator(".tabstrip-modes")).toHaveCount(0);
     await expect(page.locator(".statusbar")).toContainText("Word");
     await expect(page.locator(".statusbar")).toContainText("只读");
 
@@ -184,7 +184,7 @@ test("M45：Excel 只读预览（工作表标签与表格）", async () => {
     await openFile(app, page, filePath);
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("book.xlsx");
 
-    await expect(page.locator(".mode-bar")).toHaveCount(0);
+    await expect(page.locator(".tabstrip-modes")).toHaveCount(0);
     await expect(page.locator(".statusbar")).toContainText("Excel");
     await expect(page.locator(".statusbar")).toContainText("只读");
 

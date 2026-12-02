@@ -39,13 +39,17 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await page.keyboard.press("Control+O");
     await expect(page.locator(".tab-item")).toHaveCount(2);
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("theme-2.md");
+    // 撑宽标签区制造溢出，左右滚动箭头与「全部标签」按钮才会出现。
+    await page.addStyleTag({ content: ".tabstrip-items { min-width: 1600px; }" });
+    await expect(page.getByRole("button", { name: "全部标签" })).toBeVisible();
 
     // Escape must not reach an already-open search panel while confirmation is pending.
     await page.getByRole("button", { name: "源码", exact: true }).click();
     await page.keyboard.press("Control+f");
     const sourceSearch = page.locator(".source-search-panel");
     await expect(sourceSearch).toBeVisible();
-    await page.locator(".tab-close-all").click();
+    await page.getByRole("button", { name: "全部标签" }).click();
+    await page.getByRole("menuitem", { name: "关闭全部" }).click();
     const searchConfirmation = page.getByRole("alertdialog");
     await expect(searchConfirmation).toBeVisible();
     await page.keyboard.press("Escape");
@@ -156,7 +160,13 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await page.keyboard.press("Escape");
 
     // Escape must dismiss only the confirmation, not the Settings dialog underneath it.
-    await page.evaluate(() => document.querySelector<HTMLButtonElement>(".tab-close-all")?.click());
+    // The Settings modal covers the tab strip, so trigger both clicks via DOM.
+    await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('button[aria-label="全部标签"]')?.click();
+    });
+    await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>(".tab-menu-footer .tab-menu-action")?.click();
+    });
     const nestedConfirmation = page.getByRole("alertdialog");
     await expect(nestedConfirmation).toBeVisible();
     await page.keyboard.press("Escape");
@@ -164,7 +174,8 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await expect(dialog).toBeVisible();
 
     await dialog.getByRole("button", { name: "关闭", exact: true }).click();
-    await page.locator(".tab-close-all").click();
+    await page.getByRole("button", { name: "全部标签" }).click();
+    await page.getByRole("menuitem", { name: "关闭全部" }).click();
     const confirmation = page.getByRole("alertdialog");
     await expect(confirmation).toBeVisible();
     expect(await confirmation.evaluate((element) => getComputedStyle(element).boxShadow)).not.toContain("rgba(255, 255, 255, 0.72)");
@@ -174,7 +185,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await page.keyboard.press("Control+W");
     await confirmation.getByRole("button", { name: "取消", exact: true }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(page.locator(".tab-close-all")).toBeFocused();
+    await expect(page.getByRole("button", { name: "全部标签" })).toBeFocused();
 
     await page.getByRole("button", { name: "设置", exact: true }).click();
     for (const theme of ["glass-wheat", "glass-mint", "glass-light-blue"]) {
@@ -253,7 +264,7 @@ test("M46：磨砂主题模式条气泡显示在编辑器内容之上", async ()
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "glass");
 
-    const modeBar = page.locator(".mode-bar");
+    const modeBar = page.locator(".tabstrip-modes");
     await expect(modeBar).toHaveCSS("position", "relative");
     await expect(modeBar).toHaveCSS("z-index", "13");
 

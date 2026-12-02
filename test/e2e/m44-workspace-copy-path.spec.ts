@@ -87,7 +87,7 @@ test("M44：工作区复制路径与菜单焦点关闭", async () => {
     const htmlRow = page.locator(".tree-row.file").filter({ hasText: "demo.html" });
     await htmlRow.locator(".tree-name").click();
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("demo.html");
-    await page.locator(".mode-bar .mode-bar-modes button").nth(2).click(); // 预览
+    await page.locator(".tabstrip-modes .mode-bar-modes button").nth(2).click(); // 预览
     await expect(page.locator(".html-preview-frame")).toBeVisible();
     const htmlMenuBtn = htmlRow.locator(".tree-menu-wrap").getByRole("button", { name: "更多操作" });
     await htmlMenuBtn.click();

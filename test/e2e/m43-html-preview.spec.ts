@@ -44,7 +44,7 @@ test("M43：HTML 预览、沙箱隔离与源码切换", async () => {
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("demo.html");
 
     // 文本格式：模式条提供 源码 / 分栏 / 预览，无「所见即所得」。
-    const modes = page.locator(".mode-bar .mode-bar-modes button:not(.mode-button-git)");
+    const modes = page.locator(".tabstrip-modes .mode-bar-modes button:not(.mode-button-git)");
     await expect(modes).toHaveCount(3);
     await expect(modes.nth(0)).toHaveAccessibleName("源码");
     await expect(modes.nth(1)).toHaveAccessibleName("分栏");

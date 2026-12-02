@@ -26,6 +26,9 @@ async function launchWithDocs(tempDir: string, userDataDir: string) {
   await page.locator(".app").waitFor();
   await page.keyboard.press("Control+O");
   await expect(page.locator(".tabstrip-items .tab")).toHaveCount(3, { timeout: 30_000 });
+  // 撑宽标签区制造溢出，左右滚动箭头与「全部标签」按钮才会出现。
+  await page.addStyleTag({ content: ".tabstrip-items { min-width: 1600px; }" });
+  await expect(page.getByRole("button", { name: "全部标签" })).toBeVisible();
   return { app, page };
 }
 
@@ -48,8 +51,9 @@ test("M40：固定标签不被关闭全部关闭且随会话恢复", async () =>
     await expect(betaTab.locator(".tab-pin-badge")).toBeVisible();
     await expect(betaTab.locator(".tab-close")).toHaveCount(0);
 
-    // 关闭全部：固定标签保留，其余全部关闭。
-    await page.locator(".tab-close-all").click();
+    // 关闭全部：入口已移到「全部标签」下拉底部，固定标签保留，其余全部关闭。
+    await page.getByRole("button", { name: "全部标签" }).click();
+    await page.getByRole("menuitem", { name: "关闭全部" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "确定", exact: true }).click();
     await expect(tabItems).toHaveCount(1);
     await expect(betaTab).toContainText("beta.md");

@@ -1670,8 +1670,8 @@ export function App() {
   const activeContent = active?.content ?? "";
   const activeFormat = active?.format ?? "";
   const activeId = active?.id ?? "";
-  // 模式条：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
-  // git 模式下同一栏左侧显示 Git 工具，右侧显示模式按钮 + git 按钮。见 §21.15。
+  // 模式控件：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
+  // 整组位于 Tab 栏「全部标签」之后；git 模式下左侧显示 Git 工具，右侧显示模式按钮 + git 按钮。见 §21.15。
   const modeBarVisible = Boolean(active) && !activeIsBinary;
   const modeBarModes: EditorMode[] =
     active?.format === "markdown"
@@ -1686,6 +1686,113 @@ export function App() {
   const exportAsDiagram = active?.format === "plantuml" || active?.format === "mermaid";
   const showExportButton =
     modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
+
+  // 原编辑区顶部模式条整条移入 Tab 栏「全部标签」之后：块级工具栏/Git 工具经 portal 挂载，
+  // 显示模式按钮与导出按钮随当前格式显示。二进制文件不渲染整组控件。
+  const modeControls = modeBarVisible ? (
+    <>
+      {state.mode === "git" ? (
+        <div className="mode-bar-git" ref={setGitToolbarHost} />
+      ) : (
+        <>
+          <div className="mode-bar-tools" ref={setModeToolbarHost} />
+          {showModeBarDivider && <span className="mode-bar-divider" aria-hidden="true" />}
+        </>
+      )}
+      <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
+        {modeBarModes.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className={state.mode === mode ? "mode-button active" : "mode-button"}
+            aria-pressed={state.mode === mode}
+            aria-label={t(MODE_LABELS[mode]!)}
+            data-tip={t(MODE_LABELS[mode]!)}
+            onClick={() => {
+              // git 模式下点其它显示模式＝退出 git 并切换模式。
+              if (state.mode === "git") leaveGitView();
+              manager.setMode(mode);
+            }}
+            disabled={mode === "wysiwyg" && active?.format !== "markdown"}
+          >
+            <Icon name={MODE_ICONS[mode]} />
+          </button>
+        ))}
+        {gitState.snapshot?.inRepo && (
+          <button
+            type="button"
+            className={
+              state.mode === "git"
+                ? "mode-button mode-button-git active"
+                : "mode-button mode-button-git"
+            }
+            aria-pressed={state.mode === "git"}
+            aria-label={t("Git 差异")}
+            data-tip={state.mode === "git" ? t("退出 Git 差异") : t("打开 Git 差异")}
+            onClick={() => {
+              if (state.mode === "git") leaveGitView();
+              else enterGitView();
+            }}
+          >
+            <Icon name={MODE_ICONS.git} />
+          </button>
+        )}
+      </div>
+      {showExportButton && (
+        <>
+          <span className="mode-bar-divider" aria-hidden="true" />
+          <div className={exportMenuOpen ? "mode-bar-export open" : "mode-bar-export"} ref={exportWrapRef}>
+            <button
+              type="button"
+              className={
+                exportMenuOpen
+                  ? "mode-button mode-bar-export-button active"
+                  : "mode-button mode-bar-export-button"
+              }
+              aria-label={exportAsMarkdown ? t("导出") : t("导出 SVG")}
+              data-tip={exportAsMarkdown ? t("导出") : t("导出 SVG")}
+              aria-haspopup={exportAsMarkdown ? "menu" : undefined}
+              aria-expanded={exportAsMarkdown ? exportMenuOpen : undefined}
+              onClick={() => {
+                if (exportAsMarkdown) setExportMenuOpen((open) => !open);
+                else void exportSvgActive();
+              }}
+            >
+              <Icon name="download" />
+            </button>
+            {exportAsMarkdown && exportMenuOpen && (
+              <div className="export-menu" role="menu" aria-label={t("导出")}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="export-menu-item"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    void exportHtmlActive();
+                  }}
+                >
+                  <Icon name="file-html" size={14} className="export-menu-icon" />
+                  <span>{t("导出 HTML…")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="export-menu-item"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    void exportPdfActive();
+                  }}
+                >
+                  <Icon name="file-pdf" size={14} className="export-menu-icon" />
+                  <span>{t("导出 PDF…")}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  ) : null;
 
   // 状态栏预览缩放工具栏的 portal 挂载点（挂载后回填到 context 供各预览消费）。
   const [zoomSlotEl, setZoomSlotEl] = useState<HTMLElement | null>(null);
@@ -2394,39 +2501,43 @@ export function App() {
     const dirtyCount = docs.filter((doc) => doc.dirty).length;
     const ids = docs.map((doc) => doc.id);
 
-    let mode: "saveAll" | "discardAll" | "askOneByOne" | "cancel" | null = null;
-    if (dirtyCount > 0) {
-      const choice = await requestConfirm({
-        message: t("关闭全部 {0} 个文档（其中 {1} 个有未保存修改）", ids.length, dirtyCount),
-        detail: t("“逐个询问”会对每个未保存文档逐一弹出三选一对话框。"),
-        buttons: [t("全部保存"), t("全部丢弃"), t("逐个询问"), t("取消")],
-        defaultId: 0,
-        cancelId: 3,
-      });
-      mode = choice === null ? "cancel" : (["saveAll", "discardAll", "askOneByOne", "cancel"] as const)[choice] ?? "cancel";
-      if (mode === "cancel") return;
-    } else {
-      if (!(await confirmDialog(t("确定关闭全部 {0} 个文档吗？", ids.length)))) return;
-      mode = "saveAll";
-    }
+    try {
+      let mode: "saveAll" | "discardAll" | "askOneByOne" | "cancel" | null = null;
+      if (dirtyCount > 0) {
+        const choice = await requestConfirm({
+          message: t("关闭全部 {0} 个文档（其中 {1} 个有未保存修改）", ids.length, dirtyCount),
+          detail: t("“逐个询问”会对每个未保存文档逐一弹出三选一对话框。"),
+          buttons: [t("全部保存"), t("全部丢弃"), t("逐个询问"), t("取消")],
+          defaultId: 0,
+          cancelId: 3,
+        });
+        mode = choice === null ? "cancel" : (["saveAll", "discardAll", "askOneByOne", "cancel"] as const)[choice] ?? "cancel";
+        if (mode === "cancel") return;
+      } else {
+        if (!(await confirmDialog(t("确定关闭全部 {0} 个文档吗？", ids.length)))) return;
+        mode = "saveAll";
+      }
 
-    if (mode === "saveAll") {
-      for (const id of ids) {
-        await manager.closeDocument(id, { saveAll: true });
+      if (mode === "saveAll") {
+        for (const id of ids) {
+          await manager.closeDocument(id, { saveAll: true });
+        }
+      } else if (mode === "discardAll") {
+        for (const id of ids) {
+          await manager.closeDocument(id, { discardAll: true });
+        }
+      } else {
+        // askOneByOne：保留原 for...of await，让每个 dirty 弹三选一 dialog
+        for (const id of ids) {
+          await manager.closeDocument(id);
+          // 文档仍在列表中说明关闭被取消，中止剩余关闭。
+          if (manager.getState().documents.some((item) => item.id === id)) break;
+        }
       }
-    } else if (mode === "discardAll") {
-      for (const id of ids) {
-        await manager.closeDocument(id, { discardAll: true });
-      }
-    } else {
-      // askOneByOne：保留原 for...of await，让每个 dirty 弹三选一 dialog
-      for (const id of ids) {
-        await manager.closeDocument(id);
-        // 文档仍在列表中说明关闭被取消，中止剩余关闭。
-        if (manager.getState().documents.some((item) => item.id === id)) break;
-      }
+    } finally {
+      setTabMenu(null);
+      tabMenuButtonRef.current?.focus();
     }
-    setTabMenu(null);
   };
 
   useEffect(() => {
@@ -2919,38 +3030,31 @@ export function App() {
                   >
                     <Icon name="chevron-right" size={14} />
                   </button>
+                  <button
+                    ref={tabMenuButtonRef}
+                    type="button"
+                    className="tab-overflow-button"
+                    aria-label={t("全部标签")}
+                    title={t("全部标签")}
+                    aria-expanded={tabMenu !== null}
+                    onClick={(event) => {
+                      if (tabMenu) {
+                        setTabMenu(null);
+                        return;
+                      }
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setTabMenu({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
+                    }}
+                  >
+                    <Icon name="list" size={14} />
+                  </button>
                 </>
               )}
-              {state.documents.length > 1 && (
-                <button
-                  type="button"
-                  className="tab-close-all"
-                  aria-label={t("关闭全部")}
-                  title={t("关闭全部")}
-                  onClick={() => void closeAllDocuments()}
-                >
-                  <Icon name="close" size={13} />
-                </button>
-              )}
-              {tabsOverflow && (
-                <button
-                  ref={tabMenuButtonRef}
-                  type="button"
-                  className="tab-overflow-button"
-                  aria-label={t("全部标签")}
-                  title={t("全部标签")}
-                  aria-expanded={tabMenu !== null}
-                  onClick={(event) => {
-                    if (tabMenu) {
-                      setTabMenu(null);
-                      return;
-                    }
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setTabMenu({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
-                  }}
-                >
-                  <Icon name="list" size={14} />
-                </button>
+              {modeControls && (
+                <>
+                  <span className="tabstrip-divider" aria-hidden="true" />
+                  <div className="tabstrip-modes">{modeControls}</div>
+                </>
               )}
             </div>
           </div>
@@ -3207,118 +3311,6 @@ export function App() {
 
         {active ? (
           <div className="editor-area">
-            {modeBarVisible && (
-              <div className="mode-bar">
-                {state.mode === "git" ? (
-                  // git 工具左对齐；由 GitPane portal 填充。
-                  <div className="mode-bar-git" ref={setGitToolbarHost} />
-                ) : (
-                  <>
-                    <div className="mode-bar-tools" ref={setModeToolbarHost} />
-                    {showModeBarDivider && (
-                      <span className="mode-bar-divider" aria-hidden="true" />
-                    )}
-                  </>
-                )}
-                <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
-                  {modeBarModes.map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={state.mode === mode ? "mode-button active" : "mode-button"}
-                      aria-pressed={state.mode === mode}
-                      aria-label={t(MODE_LABELS[mode]!)}
-                      data-tip={t(MODE_LABELS[mode]!)}
-                      onClick={() => {
-                        // git 模式下点其它显示模式＝退出 git 并切换模式。
-                        if (state.mode === "git") leaveGitView();
-                        manager.setMode(mode);
-                      }}
-                      disabled={mode === "wysiwyg" && active.format !== "markdown"}
-                    >
-                      <Icon name={MODE_ICONS[mode]} />
-                    </button>
-                  ))}
-                  {gitState.snapshot?.inRepo && (
-                    <button
-                      type="button"
-                      className={
-                        state.mode === "git"
-                          ? "mode-button mode-button-git active"
-                          : "mode-button mode-button-git"
-                      }
-                      aria-pressed={state.mode === "git"}
-                      aria-label={t("Git 差异")}
-                      data-tip={
-                        state.mode === "git" ? t("退出 Git 差异") : t("打开 Git 差异")
-                      }
-                      onClick={() => {
-                        if (state.mode === "git") leaveGitView();
-                        else enterGitView();
-                      }}
-                    >
-                      <Icon name={MODE_ICONS.git} />
-                    </button>
-                  )}
-                </div>
-                {showExportButton && (
-                  <>
-                    <span className="mode-bar-divider" aria-hidden="true" />
-                    <div
-                      className={exportMenuOpen ? "mode-bar-export open" : "mode-bar-export"}
-                      ref={exportWrapRef}
-                    >
-                      <button
-                        type="button"
-                        className={
-                          exportMenuOpen
-                            ? "mode-button mode-bar-export-button active"
-                            : "mode-button mode-bar-export-button"
-                        }
-                        aria-label={exportAsMarkdown ? t("导出") : t("导出 SVG")}
-                        data-tip={exportAsMarkdown ? t("导出") : t("导出 SVG")}
-                        aria-haspopup={exportAsMarkdown ? "menu" : undefined}
-                        aria-expanded={exportAsMarkdown ? exportMenuOpen : undefined}
-                        onClick={() => {
-                          if (exportAsMarkdown) setExportMenuOpen((open) => !open);
-                          else void exportSvgActive();
-                        }}
-                      >
-                        <Icon name="download" />
-                      </button>
-                      {exportAsMarkdown && exportMenuOpen && (
-                        <div className="export-menu" role="menu" aria-label={t("导出")}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="export-menu-item"
-                            onClick={() => {
-                              setExportMenuOpen(false);
-                              void exportHtmlActive();
-                            }}
-                          >
-                            <Icon name="file-html" size={14} className="export-menu-icon" />
-                            <span>{t("导出 HTML…")}</span>
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="export-menu-item"
-                            onClick={() => {
-                              setExportMenuOpen(false);
-                              void exportPdfActive();
-                            }}
-                          >
-                            <Icon name="file-pdf" size={14} className="export-menu-icon" />
-                            <span>{t("导出 PDF…")}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           <main ref={workspacePaneRef} className={`workspace mode-${state.mode}`}>
             <section
               className="pane wysiwyg-pane"

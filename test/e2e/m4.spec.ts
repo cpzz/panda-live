@@ -660,7 +660,7 @@ test("M4：工作区打开与重复打开按默认视图显示，标签切换保
     await expect(page.locator(".workspace-root")).toHaveCount(1);
 
     const modeButton = (name: string) =>
-      page.locator(".mode-bar .mode-bar-modes").getByRole("button", { name, exact: true });
+      page.locator(".tabstrip-modes .mode-bar-modes").getByRole("button", { name, exact: true });
 
     // 新打开的文件按格式默认视图显示：Markdown 进入预览。
     await page.locator(".tree-name", { hasText: "alpha.md" }).click();

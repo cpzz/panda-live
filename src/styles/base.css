@@ -567,7 +567,7 @@ button {
   color: var(--fg);
 }
 
-/* 标签栏右侧操作组：滚动箭头、关闭全部与全部标签。 */
+/* 标签栏右侧操作组：滚动箭头、全部标签与模式控件。 */
 .tabstrip-actions {
   display: flex;
   align-items: stretch;
@@ -731,26 +731,6 @@ button {
 }
 
 /* 标签溢出时的下拉入口与标签列表 */
-/* 标签栏右侧「关闭全部」 */
-.tab-close-all {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  align-self: stretch;
-  border: 0;
-  border-left: 1px solid var(--border);
-  background: var(--tab-bg);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.tab-close-all:hover {
-  background: var(--surface);
-  color: var(--fg);
-}
-
 .tab-overflow-button {
   flex: 0 0 auto;
   align-self: stretch;
@@ -929,27 +909,45 @@ button {
   flex-direction: column;
 }
 
-/* 文件内容区顶部固定模式条：左侧 WYSIWYG 块级工具栏，右侧视图模式按钮。 */
-.mode-bar {
+/* 原模式条整组移入 Tab 栏「全部标签」之后：工具区可横向滚动，避免挤压标签区。 */
+.tabstrip-divider {
   flex: 0 0 auto;
+  align-self: stretch;
+  width: 1px;
+  margin: 5px 0;
+  background: var(--border);
+}
+
+.tabstrip-modes {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--chrome-bg);
-}
-
-.mode-bar-tools {
-  flex: 1 1 auto;
+  align-self: stretch;
+  gap: 2px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 58vw;
+  padding: 0 4px;
 }
 
-/* 块级工具栏在模式条内不再吸顶，交给模式条本身固定。 */
-.mode-bar-tools .block-toolbar {
+.tabstrip-modes .mode-bar-tools,
+.tabstrip-modes .mode-bar-git {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabstrip-modes .mode-bar-tools::-webkit-scrollbar,
+.tabstrip-modes .mode-bar-git::-webkit-scrollbar {
+  display: none;
+}
+
+/* 块级工具栏移入 Tab 栏后不再吸顶，也不需要换行增高。 */
+.tabstrip-modes .mode-bar-tools .block-toolbar {
   position: static;
   z-index: auto;
+  flex-wrap: nowrap;
   padding: 0;
   border-bottom: 0;
   background: transparent;
@@ -959,7 +957,7 @@ button {
   flex: 0 0 auto;
   align-self: stretch;
   width: 1px;
-  margin: 3px 8px;
+  margin: 3px 2px;
   background: var(--border-strong);
 }
 
@@ -967,8 +965,7 @@ button {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-left: auto;
+  gap: 0;
 }
 
 /* 导出入口：显示模式按钮组之后，以分隔线隔开；Markdown 点击展开下拉。 */
@@ -2803,11 +2800,15 @@ body.resizing * {
 .files-toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   height: 33px;
   padding: 0 8px;
   border-bottom: 1px solid var(--border);
   user-select: none;
+}
+
+.files-toolbar .toolbar-divider {
+  margin: 0 1px;
 }
 
 /* 文件夹下拉列表：快速定位已打开的工作区目录。 */

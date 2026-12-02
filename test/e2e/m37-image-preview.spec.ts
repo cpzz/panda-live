@@ -46,7 +46,7 @@ test("M37：图片预览与缩放快捷键", async () => {
     await expect(fitWidth).toBeEnabled();
 
     // 只读图片：没有可切换的文本模式，顶部模式条整体隐藏。
-    await expect(page.locator(".mode-bar")).toHaveCount(0);
+    await expect(page.locator(".tabstrip-modes")).toHaveCount(0);
 
     // 缩放快捷键：Ctrl+= 放大到 110%，Ctrl+0 复位到 100%。
     await page.keyboard.press("Control+=");
@@ -98,7 +98,7 @@ test("M37：BMP、JPG、GIF 图片格式", async () => {
       const image = page.locator(".image-pane img");
       await expect(image).toBeVisible({ timeout: 30_000 });
       await expect(image).toHaveAttribute("src", /^data:image\//);
-      await expect(page.locator(".mode-bar")).toHaveCount(0);
+      await expect(page.locator(".tabstrip-modes")).toHaveCount(0);
       await expect(page.locator(".statusbar")).toContainText("图片");
       await expect(page.locator(".statusbar")).toContainText("只读");
 
@@ -143,7 +143,7 @@ test("M37：SVG 文档源码与安全预览", async () => {
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("sample.svg");
 
     // 文本格式：模式条提供 源码 / 分栏 / 预览，不显示「所见即所得」。
-    const modes = page.locator(".mode-bar .mode-bar-modes button:not(.mode-button-git)");
+    const modes = page.locator(".tabstrip-modes .mode-bar-modes button:not(.mode-button-git)");
     await expect(modes).toHaveCount(3);
     await expect(modes.nth(0)).toHaveAccessibleName("源码");
     await expect(modes.nth(1)).toHaveAccessibleName("分栏");
