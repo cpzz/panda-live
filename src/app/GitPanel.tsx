@@ -1978,7 +1978,9 @@ export function GitPanel({
                     )}
                     {remotes.map((remote) => (
                       <tr key={remote.name} className="git-remote-row">
-                        <td className="git-remote-col-name">{remote.name}</td>
+                        <td className="git-remote-col-name" title={remote.name}>
+                          {remote.name}
+                        </td>
                         <td className="git-remote-col-url" title={remote.url}>
                           {remote.url}
                         </td>

@@ -5884,9 +5884,9 @@ body.resizing * {
   background: var(--surface-hover);
 }
 
-/* 设置远程地址：地址通常较长，比同步窗口宽一点；字段与说明都沿用 12px。 */
+/* 设置远程地址：地址通常较长，加宽窗口以显示更多 URL；字段与说明都沿用 12px。 */
 .git-remote-modal {
-  width: min(420px, 92vw);
+  width: min(560px, 92vw);
 }
 
 .git-remote-body {
@@ -5902,10 +5902,12 @@ body.resizing * {
 .git-remote-table-wrap {
   max-height: 175px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .git-remote-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -5935,24 +5937,30 @@ body.resizing * {
   background: var(--surface-hover);
 }
 
-/* 远程名定宽不换行；地址等宽、超长省略，全文保留在 title。 */
+/* 单元格超长一律截断，全文保留在 title；表头沿用普通界面字体，只有地址数据用等宽。 */
 .git-remote-col-name {
-  width: 110px;
-  max-width: 140px;
-  white-space: nowrap;
-}
-
-.git-remote-col-url {
-  min-width: 0;
-  font-family: ui-monospace, Consolas, monospace;
+  width: 29%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 行操作列右对齐；图标按钮小一号，按钮之间留缝。 */
+.git-remote-col-url {
+  width: 61%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.git-remote-table tbody td.git-remote-col-url {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+/* 行操作列按 10% 定比右对齐；图标按钮小一号，按钮之间留缝。 */
 /* 用更高特异性覆盖 .git-remote-table th/td 的左对齐（含表头里的「添加远程」按钮）。 */
 .git-remote-col-actions {
+  width: 10%;
   white-space: nowrap;
 }
 
