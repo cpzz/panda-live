@@ -171,6 +171,7 @@
   "PDF 加载失败：{0}": "Failed to load PDF: {0}",
   "正在加载 PDF…": "Loading PDF…",
   "跳转到页": "Go to page",
+  "页": "pages",
   "复位": "Reset",
   "段落格式": "Block formatting",
   "段落样式": "Paragraph style",

@@ -4203,37 +4203,29 @@ body.resizing * {
   min-height: 0;
 }
 
-.pdf-toolbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
+/* 页码控件与缩放控件一起 portal 到状态栏，保持单个紧凑控件行。 */
 .pdf-page-jump {
-  position: absolute;
-  left: 50%;
-  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  transform: translateX(-50%);
 }
 
 .pdf-page-jump input {
-  width: 60px;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--fg);
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .pdf-page-total {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* PDF 缩放控件：复用 .zoom-toolbar 通栏，主控件靠左、动作靠右。 */

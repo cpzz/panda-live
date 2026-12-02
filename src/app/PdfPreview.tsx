@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { t } from "../i18n";
 import { onThemeChange, resolveTheme, type AppTheme } from "../services/theme";
@@ -72,11 +79,15 @@ export function PdfPreview({
     1,
   );
   const [pageInput, setPageInput] = useState("1");
+  // 区分「点击数字箭头」与「手动输入」：只有箭头触发的 change 才立即跳页。
+  const pageSpinnerRef = useRef(false);
   const [theme, setTheme] = useState<AppTheme>(resolveTheme);
   useEffect(() => onThemeChange(setTheme), []);
   // PDF 是固定白底位图，深色主题下自动反转，避免白纸刺眼。
   const invert = theme === "dark";
   const total = slots.length;
+  // 输入框宽度按总页数位数固定，翻页时从 9 到 10 也不会改变控件宽度。
+  const pageDigits = Math.max(1, String(total).length);
 
   useEffect(() => {
     let cancelled = false;
@@ -364,6 +375,28 @@ export function PdfPreview({
     setPageInput(String(bounded));
   };
 
+  /** 上下键直接跳页，不等回车；越界时夹取到首页/末页。 */
+  const onPageKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const current = Number.parseInt(pageInput, 10);
+    const base = Number.isFinite(current) ? current : 1;
+    goToPage(String(base + (event.key === "ArrowUp" ? 1 : -1)));
+  };
+
+  /** 原生数字箭头区域在输入框右侧约 20px；记录点击来源以区分手动输入。 */
+  const onPagePointerDown = (event: PointerEvent<HTMLInputElement>): void => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    pageSpinnerRef.current = event.clientX >= rect.right - 20;
+  };
+
+  const onPageValueChange = (value: string): void => {
+    setPageInput(value);
+    if (!pageSpinnerRef.current) return;
+    pageSpinnerRef.current = false;
+    goToPage(value);
+  };
+
   if (error) {
     return (
       <div className="pdf-viewer">
@@ -375,7 +408,7 @@ export function PdfPreview({
   return (
     <div className="pdf-stack">
       {total > 0 && (
-        <div className="pdf-toolbar">
+        <StatusZoomToolbar visible={zoomVisible}>
           <form
             className="pdf-page-jump"
             onSubmit={(event) => {
@@ -389,46 +422,45 @@ export function PdfPreview({
               max={total}
               value={pageInput}
               aria-label={t("跳转到页")}
-              onChange={(event) => setPageInput(event.target.value)}
+              style={{ width: `calc(${pageDigits}ch + 28px)` }}
+              onPointerDown={onPagePointerDown}
+              onKeyDown={onPageKeyDown}
+              onBlur={() => { pageSpinnerRef.current = false; }}
+              onChange={(event) => onPageValueChange(event.target.value)}
             />
-            <span className="pdf-page-total">/ {total}</span>
+            <span className="pdf-page-total">/ {total} {t("页")}</span>
           </form>
-          {/* 缩放控件与其他预览一致（共用 .zoom-toolbar），portal 到状态栏。 */}
-          <StatusZoomToolbar visible={zoomVisible}>
-            <DiagramZoomToolbar
-              className="pdf-zoom-controls"
-              label={t("页面缩放")}
-              mode={mode}
-              zoom={Math.round(zoom * 100)}
-              min={Math.round(ZOOM_MIN * 100)}
-              max={Math.round(ZOOM_MAX * 100)}
-              step={Math.round(ZOOM_STEP * 100)}
-              onZoomChange={changeZoom}
-              onFit={applyDefault}
-              onFitWidth={applyFitWidth}
-            />
-          </StatusZoomToolbar>
-          {/* 转换入口暂不展示：保留回调接线，工具栏只留页码与缩放。 */}
+          <span className="statusbar-divider" aria-hidden="true" />
+          <DiagramZoomToolbar
+            className="pdf-zoom-controls"
+            label={t("页面缩放")}
+            mode={mode}
+            zoom={Math.round(zoom * 100)}
+            min={Math.round(ZOOM_MIN * 100)}
+            max={Math.round(ZOOM_MAX * 100)}
+            step={Math.round(ZOOM_STEP * 100)}
+            onZoomChange={changeZoom}
+            onFit={applyDefault}
+            onFitWidth={applyFitWidth}
+          />
+          {/* 转换入口暂不展示：保留回调接线，不占用状态栏空间。 */}
           {onConvert && (
-            <>
-              <span className="pdf-toolbar-divider" aria-hidden="true" hidden />
-              <button
-                type="button"
-                className="icon-button pdf-convert-button"
-                title={t("导出为 Markdown 文件")}
-                aria-label={t("转 Markdown")}
-                disabled={converting}
-                hidden
-                onClick={() => {
-                  setConverting(true);
-                  void Promise.resolve(onConvert()).finally(() => setConverting(false));
-                }}
-              >
-                <Icon name="file-markdown" />
-              </button>
-            </>
+            <button
+              type="button"
+              className="icon-button pdf-convert-button"
+              title={t("导出为 Markdown 文件")}
+              aria-label={t("转 Markdown")}
+              disabled={converting}
+              hidden
+              onClick={() => {
+                setConverting(true);
+                void Promise.resolve(onConvert()).finally(() => setConverting(false));
+              }}
+            >
+              <Icon name="file-markdown" />
+            </button>
           )}
-        </div>
+        </StatusZoomToolbar>
       )}
       <div className={`pdf-viewer${invert ? " pdf-invert" : ""}`} ref={scrollRef}>
         {progress === 0 && <p className="placeholder">{t("正在加载 PDF…")}</p>}

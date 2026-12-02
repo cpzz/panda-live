@@ -5,16 +5,24 @@ import path from "node:path";
 
 const CWD = path.resolve(".");
 
-/** 构造带正确 xref 的单页最小 PDF，供 PDF.js 解析。 */
-function buildSamplePdf(): Buffer {
-  const stream = "BT /F1 24 Tf 20 40 Td (Hello Panda) Tj ET";
+/** 构造带正确 xref 的最小 PDF，供 PDF.js 解析。 */
+function buildSamplePdf(pageCount = 1): Buffer {
+  const fontId = 3 + pageCount * 2;
+  const pageRefs = Array.from({ length: pageCount }, (_, index) => `${3 + index * 2} 0 R`);
   const objects = [
     "<</Type/Catalog/Pages 2 0 R>>",
-    "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
-    `<</Length ${stream.length}>>\nstream\n${stream}\nendstream`,
-    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    `<</Type/Pages/Kids[${pageRefs.join(" ")}]/Count ${pageCount}>>`,
   ];
+  for (let index = 0; index < pageCount; index += 1) {
+    const pageId = 3 + index * 2;
+    const contentId = pageId + 1;
+    const stream = `BT /F1 24 Tf 20 40 Td (Hello Panda ${index + 1}) Tj ET`;
+    objects.push(
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents ${contentId} 0 R/Resources<</Font<</F1 ${fontId} 0 R>>>>>>`,
+    );
+    objects.push(`<</Length ${stream.length}>>\nstream\n${stream}\nendstream`);
+  }
+  objects.push("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
   let body = "%PDF-1.4\n";
   const offsets: number[] = [];
   objects.forEach((object, index) => {
@@ -62,7 +70,7 @@ test("M32：打开 PDF 文档显示只读预览", async () => {
     await expect(page.locator(".statusbar")).toContainText("PDF");
     await expect(page.locator(".statusbar")).toContainText("只读");
 
-    // 缩放控件与图表预览一致（输入框、滑块、±、默认显示/页宽显示），且与页码在同一行。
+    // 缩放控件与图表预览一致（输入框、滑块、±、默认显示/页宽显示），并已 portal 到状态栏。
     const zoomControls = page.locator(".pdf-zoom-controls");
     await expect(zoomControls).toBeVisible();
     await expect(zoomControls.locator(".diagram-zoom-input")).toHaveValue("100");
@@ -112,19 +120,22 @@ test("M32：打开 PDF 文档显示只读预览", async () => {
         page.locator(".pdf-viewer").evaluate((el) => el.scrollWidth <= el.clientWidth),
       )
       .toBe(true);
-    const pageJumpBox = await page.locator(".pdf-page-jump").boundingBox();
-    const toolbarBox = await page.locator(".pdf-toolbar").boundingBox();
+    // 页码控件位于状态栏，在缩放控件组之前，并以 | 分隔。
+    const pageJump = page.locator(".statusbar .pdf-page-jump");
+    await expect(pageJump).toBeVisible();
+    await expect(pageJump).toContainText("/ 1 页");
+    await expect(page.locator(".statusbar .pdf-zoom-controls")).toBeVisible();
+    const pageJumpBox = await pageJump.boundingBox();
+    const zoomBox = await page.locator(".statusbar .pdf-zoom-controls").boundingBox();
     expect(pageJumpBox).not.toBeNull();
-    expect(toolbarBox).not.toBeNull();
-    // 页码输入/总页数在工具栏水平居中。
-    expect(
-      Math.abs(
-        pageJumpBox!.x + pageJumpBox!.width / 2 - (toolbarBox!.x + toolbarBox!.width / 2),
-      ),
-    ).toBeLessThan(2);
-    // 单行工具栏：高度约一行按钮，不会把页宽显示挤到第二行。
-    expect(toolbarBox!.height).toBeLessThan(44);
-    expect(Math.abs(pageJumpBox!.y - toolbarBox!.y)).toBeLessThan(20);
+    expect(zoomBox).not.toBeNull();
+    expect(pageJumpBox!.x + pageJumpBox!.width).toBeLessThan(zoomBox!.x);
+    const divider = page.locator(".statusbar-zoom-slot .statusbar-divider:not([hidden])");
+    await expect(divider).toBeVisible();
+    const dividerBox = await divider.boundingBox();
+    expect(dividerBox).not.toBeNull();
+    expect(dividerBox!.x).toBeGreaterThanOrEqual(pageJumpBox!.x + pageJumpBox!.width - 1);
+    expect(dividerBox!.x).toBeLessThanOrEqual(zoomBox!.x + 1);
   } finally {
     await app.close();
     await fs.rm(tempDir, { recursive: true, force: true });
@@ -181,6 +192,62 @@ test("M32b：PDF 预览放大到超过页宽后页面仍随缩放增大", async 
     await expect
       .poll(() => viewer.evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeGreaterThan(1);
+  } finally {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test("M32c：PDF 页码上下键即时跳页且输入宽度稳定", async () => {
+  test.setTimeout(120_000);
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m32c-"));
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m32c-ud-"));
+  const filePath = path.join(tempDir, "sample.pdf");
+  await fs.writeFile(filePath, buildSamplePdf(12));
+
+  const app = await electron.launch({
+    args: ["."],
+    cwd: CWD,
+    env: { ...process.env, PANDA_USER_DATA_DIR: userDataDir },
+  });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, target) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
+    }, filePath);
+    await page.locator(".app").waitFor();
+    await page.keyboard.press("Control+O");
+    await expect(page.locator(".tab-name")).toHaveText("sample.pdf");
+
+    const viewer = page.locator(".pdf-viewer");
+    await expect(viewer.locator(".pdf-page")).toHaveCount(12, { timeout: 30_000 });
+    const pageJump = page.locator(".statusbar .pdf-page-jump");
+    await expect(pageJump).toContainText("/ 12 页");
+    const input = pageJump.locator("input");
+    expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe("12px");
+
+    await input.fill("9");
+    await input.press("Enter");
+    await expect(input).toHaveValue("9");
+    const widthBefore = (await input.boundingBox())!.width;
+    const scrollBefore = await viewer.evaluate((el) => el.scrollTop);
+
+    await input.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(input).toHaveValue("10");
+    const widthAfter = (await input.boundingBox())!.width;
+    expect(widthAfter).toBe(widthBefore);
+    await expect.poll(() => viewer.evaluate((el) => el.scrollTop)).toBeGreaterThan(scrollBefore);
+
+    // 原生上下箭头恢复且点击后立即跳页，不等回车。
+    const inputBox = (await input.boundingBox())!;
+    await page.mouse.click(inputBox.x + inputBox.width - 6, inputBox.y + 4);
+    await expect(input).toHaveValue("11");
+
+    await input.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(input).toHaveValue("10");
   } finally {
     await app.close();
     await fs.rm(tempDir, { recursive: true, force: true });
