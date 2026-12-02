@@ -2803,11 +2803,7 @@ export function App() {
                     key={doc.id}
                     className={doc.id === state.activeId ? "tab-item active" : "tab-item"}
                     draggable
-                    title={
-                      doc.pinned
-                        ? t("{0}（已固定：不参与关闭全部，点击图钉取消固定）", doc.path ?? doc.name)
-                        : t("{0}（拖拽排序，中键关闭）", doc.path ?? doc.name)
-                    }
+                    title={doc.path ?? doc.name}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       const margin = 170;
@@ -3555,9 +3551,6 @@ export function App() {
       </div>
 
       <footer className="statusbar">
-        <span className="statusbar-name" title={active?.path ?? t("就绪")}>
-          {active?.path ?? t("就绪")}
-        </span>
         {gitState.snapshot?.inRepo && (
           <button
             type="button"
@@ -3597,6 +3590,8 @@ export function App() {
                         ]
                           .filter(Boolean)
                           .join(" · ")}
+            {" · "}
+            <span role="status">{active.dirty ? t("未保存") : t("已保存")}</span>
           </span>
         )}
         <span className="statusbar-spacer" />
@@ -3607,13 +3602,9 @@ export function App() {
         ) : state.mode === "wysiwyg" ? (
           <span className="statusbar-meta">{t("所见即所得")}</span>
         ) : null)}
-        {active && !activeIsBinary && (
-          <span className="statusbar-meta" role="status">
-            {active.dirty ? t(" · 未保存") : t(" · 已保存")}
-          </span>
-        )}
         {(state.mode === "source" || state.mode === "split") && (
           <>
+            <span className="statusbar-divider" aria-hidden="true" />
             <DiffControls
               enabled={diffEnabled && !activeIsBinary}
               state={diffState}

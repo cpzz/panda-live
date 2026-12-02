@@ -1810,13 +1810,6 @@ button {
   user-select: none;
 }
 
-.statusbar-name {
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .statusbar-spacer {
   flex: 1;
 }
