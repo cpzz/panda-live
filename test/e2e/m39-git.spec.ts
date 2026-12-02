@@ -222,11 +222,11 @@ test("M39：pull 与 push", async () => {
     await expect(pullDialog.locator(".git-sync-meta")).toContainText("origin");
     await expect(pullDialog.locator(".git-sync-meta")).toContainText("main");
     await pullDialog.getByRole("button", { name: "确认", exact: true }).click();
-    // 执行结束后窗口停在原位显示结果，点「完成」才收起。
-    await expect(page.getByRole("dialog", { name: "拉取完成" })).toBeVisible({
+    // 执行结束后窗口自动收起，结果用 toast 提示。
+    await expect(page.locator(".toast-stack .toast").filter({ hasText: /已拉取|拉取完成/ })).toBeVisible({
       timeout: 30_000,
     });
-    await page.getByRole("button", { name: "完成", exact: true }).click();
+    await expect(page.locator(".git-sync-modal")).toHaveCount(0);
     await expect(page.locator(".git-behind")).toHaveText("↓0", { timeout: 30_000 });
     expect(await fs.readFile(note, "utf8")).toContain("同伴追加。");
 
@@ -246,10 +246,10 @@ test("M39：pull 与 push", async () => {
     const pushDialog = page.getByRole("dialog", { name: "推送提交" });
     await expect(pushDialog.locator(".git-sync-meta")).toContainText("origin");
     await pushDialog.getByRole("button", { name: "确认", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "推送完成" })).toBeVisible({
+    await expect(page.locator(".toast-stack .toast").filter({ hasText: "已推送" })).toBeVisible({
       timeout: 30_000,
     });
-    await page.getByRole("button", { name: "完成", exact: true }).click();
+    await expect(page.locator(".git-sync-modal")).toHaveCount(0);
     await expect(page.locator(".git-ahead")).toHaveText("↑0", { timeout: 30_000 });
     expect(await git(bare, ["log", "-1", "--pretty=%s"])).toBe("应用提交");
   } finally {

@@ -931,6 +931,13 @@
   position: relative;
 }
 
+/* 放大查看窗口也遵循单面卡片：工具栏不另起色带，与标题、内容保持同一表面。 */
+.diagram-viewer-modal .zoom-toolbar {
+  padding: 4px 20px 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+
 /* 标题栏居中的 Esc 返回提示：绝对定位不占布局，居中不随左右元素偏移；
    用强调色 + 加粗 + 稍大字号突出显示。 */
 .diagram-viewer-esc-hint {
@@ -952,7 +959,7 @@
 }
 
 .diagram-viewer-modal .diagram-viewer-body {
-  padding: 16px;
+  padding: 4px 20px 20px;
 }
 
 /* 内嵌 PlantUML/Mermaid 渲染 SVG 与内嵌图片共用「Markdown 图片最大宽度」：

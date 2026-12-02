@@ -61,6 +61,8 @@
   --tooltip-bg: #323232;
   --tooltip-fg: #ffffff;
   --shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+  /* 弹窗专用阴影：比全局阴影更柔更散，让卡片像浮在遮罩上而非贴边。 */
+  --modal-shadow: 0 8px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.1);
   --shadow-ctl: 0 1px 2px rgba(16, 24, 40, 0.06); /* 主按钮层次 */
   --focus-ring: rgba(11, 107, 79, 0.5); /* 焦点环，跟随主色 */
@@ -138,6 +140,7 @@
   --tooltip-bg: #454545;
   --tooltip-fg: #ffffff;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --modal-shadow: 0 8px 32px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
   --shadow-ctl: 0 1px 2px rgba(0, 0, 0, 0.45);
   --focus-ring: rgba(88, 166, 255, 0.55); /* 跟随蓝色主色 */
@@ -3536,48 +3539,68 @@ body.resizing * {
   background: rgba(10, 12, 14, 0.42);
 }
 
+/* 统一弹窗：单面卡片，标题/内容/操作同属一张表面，不再用三段色带与分隔线。 */
 .modal {
   display: flex;
   flex-direction: column;
   width: min(640px, 92vw);
   max-height: 84vh;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--modal-shadow, var(--shadow));
   overflow: hidden;
 }
 
 .modal-header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  height: 44px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--chrome-bg);
+  gap: 12px;
+  min-height: 44px;
+  padding: 18px 20px 6px;
+  background: transparent;
 }
 
 .modal-header h2 {
   margin: 0;
-  font-size: 14px;
+  color: var(--fg);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1.4;
+}
+
+/* 标题前的主色竖条：给单面弹窗一个视觉锚点，跟随主题主色，无需引入图标资源。
+   用 inline-block 而非 flex，保留 h2 的块级换行能力（长标题/长文件名不溢出）。 */
+.modal-header h2::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  margin-right: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+  vertical-align: -2px;
 }
 
 .modal-body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 14px 18px;
+  padding: 8px 20px 16px;
 }
 
+/* 只在操作区上方留一条极淡的分隔线：让按钮有归位感，但不回到三段色带。 */
 .modal-footer {
   display: flex;
+  flex: 0 0 auto;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 12px 20px 18px;
   border-top: 1px solid var(--border);
-  background: var(--chrome-bg);
+  background: transparent;
 }
 
 /* 设置对话框：VS Code 风格两栏布局（左分类导航 + 右内容面板）。见 doc/design.md §15.3。 */
@@ -3585,6 +3608,14 @@ body.resizing * {
   width: min(920px, 94vw);
   height: min(640px, 86vh);
   max-height: 86vh;
+}
+
+.settings-modal .modal-header {
+  padding-bottom: 10px;
+}
+
+.settings-modal .modal-footer {
+  padding-top: 12px;
 }
 
 .settings-layout {
@@ -5618,28 +5649,18 @@ body.resizing * {
   font-size: 12px;
 }
 
-/* 同步确认窗口：标题居中；分支信息右对齐；长分支名可横向滚动并带悬停全名提示。 */
+/* 同步确认窗口：标题沿用统一单面弹窗；分支信息右对齐，长名可横向滚动并带悬停全名提示。 */
 .git-sync-modal {
   width: min(380px, 92vw);
 }
 
 .git-sync-head {
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-muted);
-  text-align: center;
+  padding-bottom: 4px;
 }
 
-.git-sync-head h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-}
-
-/* 内容区与标题条带留出呼吸间隔；底部留白让强制推送与 footer 分隔线不粘连。 */
+/* 内容区与标题保持统一留白；底部留白让强制推送与操作区不粘连。 */
 .git-sync-body {
-  padding: 16px 18px;
+  padding: 6px 20px 18px;
 }
 
 /* 分支信息与推送数量合并为一个圆角方框，与标题条带、强制推送保持呼吸间距。 */
@@ -5819,10 +5840,6 @@ body.resizing * {
   color: var(--accent);
 }
 
-.git-sync-status.is-error .git-sync-status-icon {
-  color: var(--danger);
-}
-
 .git-sync-status-text {
   flex: 1 1 auto;
   min-width: 0;
@@ -5874,28 +5891,34 @@ body.resizing * {
   }
 }
 
-/* 底部操作区加回淡分隔线，与内容区分开；取消为次级按钮，补描边避免看成纯文本。 */
+/* Git 系列弹窗操作区沿用统一单面布局；取消为次级按钮，补描边避免看成纯文本。 */
 .git-sync-modal .modal-footer,
-.git-remote-modal .modal-footer {
-  padding: 14px 18px 16px;
-  border-top: 1px solid var(--border);
-  background: transparent;
+.git-remote-modal .modal-footer,
+.git-remote-confirm .modal-footer,
+.git-remote-add .modal-footer {
+  padding: 12px 20px 18px;
 }
 
 /* 按钮沿用全局 12px，只放大纵向内边距，让操作区更好点。 */
 .git-sync-modal .modal-footer .button,
-.git-remote-modal .modal-footer .button {
+.git-remote-modal .modal-footer .button,
+.git-remote-confirm .modal-footer .button,
+.git-remote-add .modal-footer .button {
   padding: 5px 16px;
 }
 
 .git-sync-modal .modal-footer .button.ghost,
-.git-remote-modal .modal-footer .button.ghost {
+.git-remote-modal .modal-footer .button.ghost,
+.git-remote-confirm .modal-footer .button.ghost,
+.git-remote-add .modal-footer .button.ghost {
   border-color: var(--border-strong);
   color: var(--fg);
 }
 
 .git-sync-modal .modal-footer .button.ghost:hover:not(:disabled),
-.git-remote-modal .modal-footer .button.ghost:hover:not(:disabled) {
+.git-remote-modal .modal-footer .button.ghost:hover:not(:disabled),
+.git-remote-confirm .modal-footer .button.ghost:hover:not(:disabled),
+.git-remote-add .modal-footer .button.ghost:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 
@@ -5908,17 +5931,15 @@ body.resizing * {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 6px 20px 18px;
 }
 
-/* 远程地址表格：远程名 | 仓库地址 | 行操作（删除）。 */
+/* 远程列表：轻量表格，无外框，仅留行分隔线，避免与弹窗底部分隔线形成框中框。 */
 /* 列表区定宽（随窗口 420px）定高：预留表头 + 4 行高度，超过 4 行纵向滚动。 */
-/* 行高固定 30px（padding 6*2 + line-height 18）+ 1px 边框 = 31px/行；5 行 = 155px。 */
+/* 行高固定 34px（padding 8*2 + line-height 18）+ 1px 边框 = 35px/行。 */
 .git-remote-table-wrap {
-  max-height: 155px;
+  max-height: 175px;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 .git-remote-table {
@@ -5929,14 +5950,14 @@ body.resizing * {
 
 .git-remote-table th,
 .git-remote-table td {
-  padding: 6px 8px;
+  padding: 8px 8px;
   line-height: 18px;
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--border);
 }
 
-/* 表头吸顶：滚动时列名与「添加远程」按钮始终可见。 */
+/* 表头吸顶：轻量呈现（小字 + 次要色），滚动时列名始终可见。 */
 .git-remote-table thead th {
   position: sticky;
   top: 0;
@@ -5945,6 +5966,11 @@ body.resizing * {
   color: var(--muted);
   font-weight: 600;
   font-size: 11px;
+}
+
+/* 行悬停高亮：轻量列表里用整行底色提示可操作行。 */
+.git-remote-table tbody tr.git-remote-row:hover {
+  background: var(--surface-hover);
 }
 
 /* 远程名定宽不换行；地址等宽、超长省略，全文保留在 title。 */
@@ -5978,8 +6004,27 @@ body.resizing * {
   height: 22px;
 }
 
+/* 表头内的添加入口：淡主色描边，和行内删除按钮区分，突出这是列表级操作。 */
+.git-remote-table thead .git-remote-add {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.git-remote-table thead .git-remote-add:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
 .git-remote-col-actions .button + .button {
   margin-left: 6px;
+}
+
+/* 删除按钮默认透明，行悬停或键盘聚焦时显现；opacity 而非 display，保证 Tab 可达与布局稳定。 */
+.git-remote-col-actions .git-remote-danger {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.git-remote-table tbody tr.git-remote-row:hover .git-remote-danger,
+.git-remote-col-actions .git-remote-danger:focus-visible {
+  opacity: 1;
 }
 
 /* 删除图标悬停转红，强化破坏性操作的可辨识。 */
@@ -6007,7 +6052,7 @@ body.resizing * {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 18px;
+  padding: 6px 20px 18px;
 }
 
 .git-remote-field {
@@ -6888,11 +6933,6 @@ body.resizing * {
 .modal-backdrop {
   background: rgba(10, 12, 14, 0.48);
   backdrop-filter: blur(2px);
-}
-
-.modal-header,
-.modal-footer {
-  box-shadow: inset 0 1px 0 var(--surface-line);
 }
 
 /* 6. 细节：徽标与滚动条。 */

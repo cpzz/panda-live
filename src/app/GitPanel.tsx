@@ -40,8 +40,10 @@ interface GitPanelProps {
   onSaveAll(): Promise<boolean>;
   /** 设置里的默认拉取方式；决定确认窗口里「拉取方式」的初值，窗口内可临时改。 */
   pullStrategy: GitPullStrategy;
-  /** 只记入通知历史、不弹气泡：用于同步结果留痕（结果已在同步窗口里呈现）。 */
+  /** 只记入通知历史、不弹气泡：用于远程配置等操作的留痕。 */
   onRecord(kind: "info" | "error", message: string): void;
+  /** 同步结果用 toast 提示，同时写入通知历史（由管理器内部完成）。 */
+  onNotice(kind: "info" | "error", message: string): void;
 }
 
 /** 单个变更涉及的全部路径；重命名/复制需要同时处理旧路径与新路径。 */
@@ -293,6 +295,7 @@ export function GitPanel({
   onSaveAll,
   pullStrategy,
   onRecord,
+  onNotice,
 }: GitPanelProps) {
   const [tab, setTab] = useState<"changes" | "history" | "compare">("changes");
   const [message, setMessage] = useState("");
@@ -304,12 +307,10 @@ export function GitPanel({
   const [branchOpen, setBranchOpen] = useState(false);
   const branchWrapRef = useRef<HTMLDivElement>(null);
   const branchMenuRef = useRef<HTMLDivElement>(null);
-  /** pull/push 共用的同步窗口：确认 → 执行中 → 结果，三步都在同一个窗口里。 */
+  /** pull/push 共用的同步窗口：确认 → 执行中，结果由 toast 提示并自动收起。 */
   const [syncDialog, setSyncDialog] = useState<"pull" | "push" | null>(null);
-  /** 窗口阶段：执行中禁止关闭，结果态需用户点「完成」才收起。 */
-  const [syncPhase, setSyncPhase] = useState<"confirm" | "running" | "done">("confirm");
-  /** 结果态要展示的文案；失败时为完整的 Git 报错。 */
-  const [syncResult, setSyncResult] = useState<{ ok: boolean; message: string } | null>(null);
+  /** 窗口阶段：执行中禁止关闭；完成后直接关闭窗口。 */
+  const [syncPhase, setSyncPhase] = useState<"confirm" | "running">("confirm");
   /** 拉取窗口内对「拉取方式」的临时覆盖；null 表示沿用设置里的值。 */
   const [strategyOverride, setStrategyOverride] = useState<GitPullStrategy | null>(null);
   const [syncForce, setSyncForce] = useState(false);
@@ -701,16 +702,11 @@ export function GitPanel({
   /** 只有强制推送会改写远端历史；拉取没有强制模式，提示条保持普通态。 */
   const syncWarn = syncDialog === "push" && syncForce;
 
-  /** 标题随阶段变化：确认是「拉取提交」，执行中「正在拉取」，结束「拉取完成 / 拉取失败」。 */
+  /** 标题随阶段变化：确认是「拉取提交」，执行中是「正在拉取」；结果由 toast 呈现。 */
   const syncTitle = (() => {
     if (!syncDialog) return "";
     const pull = syncDialog === "pull";
     if (syncPhase === "running") return pull ? t("正在拉取") : t("正在推送");
-    if (syncPhase === "done") {
-      const ok = syncResult?.ok !== false;
-      if (pull) return ok ? t("拉取完成") : t("拉取失败");
-      return ok ? t("推送完成") : t("推送失败");
-    }
     return pull ? t("拉取提交") : t("推送提交");
   })();
 
@@ -737,23 +733,22 @@ export function GitPanel({
     setStrategyOverride(null);
     setSyncForce(false);
     setSyncPhase("confirm");
-    setSyncResult(null);
     setSyncDialog(kind);
   };
 
-  /** 关闭同步窗口；只有确认态与结果态可关，执行态由界面拦在外面。 */
+  /** 关闭同步窗口；只有确认态可关，执行态由界面拦在外面。 */
   const closeSyncDialog = (): void => {
     setSyncDialog(null);
   };
 
   /**
-   * 确认后窗口不关闭：先显示执行中，结束后在同一窗口给出成功/失败结果，
-   * 由用户点「完成」收起；结果同时写入通知历史（失败不再额外弹气泡）。
+   * 确认后窗口保持在原位显示执行进度；结束后收起窗口，
+   * 结果写入通知历史并通过 toast 提示，不再占用一个确认步骤。
    */
   const confirmSync = (): void => {
     const kind = syncDialog;
     if (!kind || syncPhase !== "confirm") return;
-    // store 在已有操作进行时会静默跳过，先挡住，避免窗口误报「完成」。
+    // store 在已有操作进行时会静默跳过，先挡住，避免重复报告结果。
     if (busy) return;
     // 执行期不再读取界面状态，先把本次参数与计数固定下来。
     const strategy = syncStrategy;
@@ -761,18 +756,15 @@ export function GitPanel({
     const hasUpstream = Boolean(snapshot?.upstream);
     const behind = snapshot?.behind ?? 0;
     const ahead = snapshot?.ahead ?? 0;
-    setSyncResult(null);
     setSyncPhase("running");
 
     const fail = (error: unknown): void => {
       const detail = describeError(error);
-      // 历史记录是扁平列表，需要自带结果前缀；窗口标题已经说明失败，正文只放原始报错。
-      onRecord(
-        "error",
-        kind === "pull" ? t("拉取失败：{0}", detail) : t("推送失败：{0}", detail),
-      );
-      setSyncResult({ ok: false, message: detail });
-      setSyncPhase("done");
+      // 消息自带结果前缀：toast 与历史记录是同一条，不重复写入。
+      const message =
+        kind === "pull" ? t("拉取失败：{0}", detail) : t("推送失败：{0}", detail);
+      onNotice("error", message);
+      setSyncDialog(null);
     };
 
     if (kind === "pull") {
@@ -781,9 +773,8 @@ export function GitPanel({
         .then(() => {
           const message =
             behind > 0 ? t("已拉取 {0} 个提交。", behind) : t("拉取完成，已是最新。");
-          onRecord("info", message);
-          setSyncResult({ ok: true, message });
-          setSyncPhase("done");
+          onNotice("info", message);
+          setSyncDialog(null);
         })
         .catch(fail);
       return;
@@ -800,9 +791,8 @@ export function GitPanel({
           : ahead > 0
             ? t("已推送 {0} 个提交。", ahead)
             : t("推送完成。");
-        onRecord("info", message);
-        setSyncResult({ ok: true, message });
-        setSyncPhase("done");
+        onNotice("info", message);
+        setSyncDialog(null);
       })
       .catch(fail);
   };
@@ -1809,7 +1799,7 @@ export function GitPanel({
             aria-busy={syncPhase === "running"}
             aria-label={syncTitle}
           >
-            <header className="git-sync-head">
+            <header className="modal-header git-sync-head">
               <h2>{syncTitle}</h2>
             </header>
             {syncPhase === "confirm" ? (
@@ -1928,45 +1918,12 @@ export function GitPanel({
                 </footer>
               </>
             ) : (
-              <>
-                <div
-                  className={
-                    syncResult && !syncResult.ok
-                      ? "git-sync-body git-sync-status is-error"
-                      : "git-sync-body git-sync-status"
-                  }
-                >
-                  <span className="git-sync-status-icon" aria-hidden="true">
-                    {syncPhase === "running" ? (
-                      <span className="git-sync-spinner" />
-                    ) : (
-                      <Icon name={syncResult?.ok ? "check" : "alert-triangle"} size={18} />
-                    )}
-                  </span>
-                  <p
-                    className="git-sync-status-text"
-                    role={syncResult && !syncResult.ok ? "alert" : "status"}
-                  >
-                    {syncPhase === "running" ? syncRunningText : syncResult?.message}
-                  </p>
-                </div>
-                <footer className="modal-footer">
-                  {syncPhase === "running" ? (
-                    <button type="button" className="button primary" disabled>
-                      {t("处理中…")}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="button primary"
-                      autoFocus
-                      onClick={closeSyncDialog}
-                    >
-                      {t("完成")}
-                    </button>
-                  )}
-                </footer>
-              </>
+              <div className="git-sync-body git-sync-status" role="status" aria-live="polite">
+                <span className="git-sync-status-icon" aria-hidden="true">
+                  <span className="git-sync-spinner" />
+                </span>
+                <p className="git-sync-status-text">{syncRunningText}</p>
+              </div>
             )}
           </div>
         </div>
@@ -1988,7 +1945,7 @@ export function GitPanel({
             aria-label={t("设置远程地址")}
             aria-busy={remoteSaving}
           >
-            <header className="git-sync-head">
+            <header className="modal-header git-sync-head">
               <h2>{t("设置远程地址")}</h2>
             </header>
             <div className="git-remote-body">
@@ -1998,6 +1955,7 @@ export function GitPanel({
                     <tr>
                       <th className="git-remote-col-name">{t("远程名")}</th>
                       <th className="git-remote-col-url">{t("仓库地址")}</th>
+                      {/* 列表右上角的「添加远程」入口：与行内删除按钮同列对齐。 */}
                       <th className="git-remote-col-actions">
                         <button
                           type="button"
@@ -2076,7 +2034,7 @@ export function GitPanel({
             aria-modal="true"
             aria-label={t("删除远程")}
           >
-            <header className="git-sync-head">
+            <header className="modal-header git-sync-head">
               <h2>{t("删除远程")}</h2>
             </header>
             <div className="git-remote-body">
@@ -2122,7 +2080,7 @@ export function GitPanel({
             aria-label={t("添加远程")}
             aria-busy={remoteSaving}
           >
-            <header className="git-sync-head">
+            <header className="modal-header git-sync-head">
               <h2>{t("添加远程")}</h2>
             </header>
             <div className="git-remote-add-body">

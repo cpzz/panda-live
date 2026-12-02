@@ -2668,6 +2668,7 @@ export function App() {
                   dirtyFiles={gitDirtyFiles}
                   pullStrategy={settings.git.pullStrategy}
                   onRecord={(kind, message) => manager.recordNotice(kind, message)}
+                  onNotice={(kind, message) => manager.showNotice(kind, message)}
                   repos={gitRepoOptions}
                   selectedRepo={gitRepoSelected}
                   onSelectRepo={setGitRepoChoice}
