@@ -3011,8 +3011,12 @@ export function App() {
                         }}
                       >
                         <Icon name={fileIconForPath(doc.path)} size={13} className="tab-icon tab-file-icon" />
-                        <Icon name="pin" size={12} className="tab-pin-hover" />
-                        {doc.pinned && <Icon name="pin" size={9} className="tab-pin-badge" />}
+                        <Icon
+                          name={doc.pinned ? "unlock" : "lock"}
+                          size={12}
+                          className={`tab-pin-hover ${doc.pinned ? "tab-unlock-icon" : "tab-lock-icon"}`}
+                        />
+                        {doc.pinned && <Icon name="lock" size={9} className="tab-pin-badge tab-lock-icon" />}
                       </span>
                       {doc.dirty && <span className="tab-dot" aria-label={t("未保存")} />}
                       <span className="tab-name">{doc.name}</span>

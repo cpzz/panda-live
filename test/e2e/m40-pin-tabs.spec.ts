@@ -45,10 +45,22 @@ test("M40：固定标签不被关闭全部关闭且随会话恢复", async () =>
     await betaTab.click({ button: "right" });
     await page.getByRole("menuitem", { name: "固定标签" }).click();
 
-    // 固定后 beta 排到最左侧，文件图标右下角显示图钉角标，隐藏关闭按钮。
+    // 固定后 beta 排到最左侧，文件图标右下角显示闭合锁角标，隐藏关闭按钮。
     await expect(tabItems.first()).toContainText("beta.md");
     await expect(betaTab.locator(".tab-pin-badge")).toBeVisible();
     await expect(betaTab.locator(".tab-close")).toHaveCount(0);
+
+    // 文件图标区 hover：未锁定显示闭合锁，已锁定显示打开锁且隐藏小锁角标。
+    const alphaTab = tabItems.filter({ hasText: "alpha.md" });
+    await alphaTab.locator(".tab-pin-slot").hover();
+    await expect(alphaTab.locator(".tab-pin-hover")).toBeVisible();
+    await expect(alphaTab.locator(".tab-pin-hover")).toHaveClass(/tab-lock-icon/);
+    await expect(alphaTab.locator(".tab-pin-badge")).toHaveCount(0);
+
+    await betaTab.locator(".tab-pin-slot").hover();
+    await expect(betaTab.locator(".tab-pin-hover")).toBeVisible();
+    await expect(betaTab.locator(".tab-pin-hover")).toHaveClass(/tab-unlock-icon/);
+    await expect(betaTab.locator(".tab-pin-badge")).toBeHidden();
 
     // 关闭全部：入口已移到「全部标签」下拉底部，固定标签保留，其余全部关闭。
     await page.getByRole("button", { name: "全部标签" }).click();
