@@ -17,6 +17,9 @@ function sourceLineAtRatio(source: Locator, ratio: number): Promise<number | nul
     let best: HTMLElement | null = null;
     let bestDistance = Number.POSITIVE_INFINITY;
     for (const line of host.querySelectorAll<HTMLElement>(".cm-line")) {
+      const text = line.textContent ?? "";
+      // Skip blank lines: the target ratio may land on one and yield no source line.
+      if (!/标题 \d+|第 \d+ 段/.test(text)) continue;
       const lineRect = line.getBoundingClientRect();
       const distance = Math.abs((lineRect.top + lineRect.bottom) / 2 - y);
       if (distance < bestDistance) {

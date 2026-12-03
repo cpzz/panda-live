@@ -211,6 +211,90 @@ test("M38：WYSIWYG 格式工具栏与斜杠命令", async () => {
   }
 });
 
+/** M38: the quote toolbar button wraps a paragraph inside a list item as a blockquote. */
+test("M38：列表项内引用按钮", async () => {
+  test.setTimeout(120_000);
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-quote-"));
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-quote-ud-"));
+  const filePath = path.join(tempDir, "quote.md");
+  await fs.writeFile(filePath, "- 列表项\n", "utf8");
+
+  const app = await electron.launch({
+    args: ["."],
+    cwd: CWD,
+    env: { ...process.env, PANDA_USER_DATA_DIR: userDataDir },
+  });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, target) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
+    }, filePath);
+    await page.locator(".app").waitFor();
+    await page.keyboard.press("Control+O");
+    await page.getByRole("button", { name: "所见即所得", exact: true }).click();
+    const editor = page.locator(".prose-editor");
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+
+    const item = editor.locator("ul li p").first();
+    const quoteButton = page.locator('.block-toolbar-button[data-tip="引用（再次点击取消）"]');
+    await item.click();
+    await quoteButton.click();
+    await expect(editor.locator("ul li blockquote p")).toHaveText("列表项");
+    await expect(quoteButton).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking again lifts the blockquote back to a paragraph, keeping the list item.
+    await quoteButton.click();
+    await expect(editor.locator("ul li blockquote")).toHaveCount(0);
+    await expect(editor.locator("ul li p")).toHaveText("列表项");
+  } finally {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
+/** M38：整份列表点击引用时，每个列表项内容单独成为引用，列表仍为外层。 */
+test("M38：整份列表内引用", async () => {
+  test.setTimeout(120_000);
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-list-quote-"));
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-list-quote-ud-"));
+  const filePath = path.join(tempDir, "list.md");
+  await fs.writeFile(filePath, "- 第一项\n- 第二项\n", "utf8");
+
+  const app = await electron.launch({
+    args: ["."],
+    cwd: CWD,
+    env: { ...process.env, PANDA_USER_DATA_DIR: userDataDir },
+  });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, target) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
+    }, filePath);
+    await page.locator(".app").waitFor();
+    await page.keyboard.press("Control+O");
+    await page.getByRole("button", { name: "所见即所得", exact: true }).click();
+    const editor = page.locator(".prose-editor");
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+
+    await editor.click();
+    await page.keyboard.press("Control+A");
+    await page.locator('.block-toolbar-button[data-tip="引用（再次点击取消）"]').click();
+
+    await expect(editor.locator("ul > li")).toHaveCount(2);
+    await expect(editor.locator("ul > li > blockquote")).toHaveCount(2);
+    await expect(editor.locator("blockquote > ul")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "源码", exact: true }).click();
+    await expect(page.locator(".cm-line").nth(0)).toHaveText("- > 第一项");
+    await expect(page.locator(".cm-line").nth(1)).toHaveText("- > 第二项");
+  } finally {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
 /** M38：嵌套引用与页内锚点跳转。 */
 test("M38：嵌套引用与页内锚点跳转", async () => {
   test.setTimeout(120_000);

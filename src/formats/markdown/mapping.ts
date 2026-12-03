@@ -256,7 +256,8 @@ function mdastListItem(node: MdNode, source: string, ctx: MdContext): PMJson {
   const blocks = (node.children ?? [])
     .map((child) => mdastBlock(child, source, ctx))
     .filter((block): block is PMJson => block !== null);
-  const content = blocks[0]?.type === "paragraph" ? blocks : [{ type: "paragraph" }, ...blocks];
+  // list_item accepts block+; only an empty item needs a placeholder paragraph.
+  const content = blocks.length > 0 ? blocks : [{ type: "paragraph" }];
   return {
     type: "list_item",
     attrs: { checked: typeof node.checked === "boolean" ? node.checked : null },
@@ -526,7 +527,8 @@ function pmListItemToMdast(node: PMJson): MdNode {
   const blocks = (node.content ?? [])
     .map(pmBlockToMdast)
     .filter((block): block is MdNode => block !== null);
-  const children = blocks[0]?.type === "paragraph" ? blocks : [{ type: "paragraph", children: [] }, ...blocks];
+  // list_item accepts block+; only an empty item needs a placeholder paragraph.
+  const children = blocks.length > 0 ? blocks : [{ type: "paragraph", children: [] }];
   const checked = node.attrs?.checked;
   return {
     type: "listItem",

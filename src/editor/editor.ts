@@ -468,7 +468,12 @@ export class PandaEditor {
     if (!codeBlock) return false;
     const { $from } = this.view.state.selection;
     const parent = $from.node(-1);
-    const canReplace = parent.canReplaceWith($from.index(-1), $from.indexAfter(-1), codeBlock);
+    // A list item's first paragraph must stay as a paragraph: replacing it with a
+    // code block would remove the item's text instead of inserting a new block.
+    const inListItemFirstParagraph = parent.type.name === "list_item" && $from.index(-1) === 0;
+    const canReplace =
+      !inListItemFirstParagraph &&
+      parent.canReplaceWith($from.index(-1), $from.indexAfter(-1), codeBlock);
     // 表格单元（cellContent 只有 paragraph）无法容纳代码块，保持原文不变。
     const canInsert =
       !canReplace && parent.canReplaceWith($from.indexAfter(-1), $from.indexAfter(-1), codeBlock);

@@ -81,7 +81,7 @@ const nodes: Record<string, NodeSpec> = {
   },
 
   list_item: {
-    content: "paragraph block*",
+    content: "block+",
     defining: true,
     attrs: { checked: { default: null } },
     parseDOM: [

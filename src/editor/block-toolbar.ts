@@ -1,6 +1,7 @@
 import { lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import { liftListItem, wrapInList } from "prosemirror-schema-list";
 import { cellAround } from "prosemirror-tables";
+import type { Fragment, NodeType } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -182,7 +183,12 @@ export function insertCodeBlock(language = "", onUnsupported?: () => void): Comm
     }
     if ($from.parent.type.name === "code_block") return false;
     const parent = $from.node(-1);
-    const canReplace = parent.canReplaceWith($from.index(-1), $from.indexAfter(-1), codeBlock);
+    // A list item's first paragraph must stay as a paragraph: replacing it with a
+    // code block would remove the item's text instead of inserting a new block.
+    const inListItemFirstParagraph = parent.type.name === "list_item" && $from.index(-1) === 0;
+    const canReplace =
+      !inListItemFirstParagraph &&
+      parent.canReplaceWith($from.index(-1), $from.indexAfter(-1), codeBlock);
     const canInsert = parent.canReplaceWith($from.indexAfter(-1), $from.indexAfter(-1), codeBlock);
     if (!canReplace && !canInsert) {
       // 表格单元等单元格内容模型只允许段落，无法容纳代码块；仅在实际执行时提示。
@@ -201,12 +207,58 @@ export function insertCodeBlock(language = "", onUnsupported?: () => void): Comm
   };
 }
 
-/** 引用切换：已在引用内则提升一级退出，否则包裹为引用。 */
+/** 在列表项内部包裹引用；选区覆盖整份列表时保持列表外层，不把列表整体放进引用。 */
+function wrapListItemsInBlockquote(blockquote: NodeType): Command {
+  return (state, dispatch) => {
+    const { from, to } = state.selection;
+    const replacements: Array<{ from: number; to: number; content: Fragment }> = [];
+    let hasNonListBlock = false;
+
+    state.doc.forEach((block, offset) => {
+      const blockEnd = offset + block.nodeSize;
+      if (from >= blockEnd || to <= offset) return;
+      if (block.type.name !== "bullet_list" && block.type.name !== "ordered_list") {
+        hasNonListBlock = true;
+        return;
+      }
+      let itemOffset = offset + 1;
+      block.forEach((item) => {
+        const itemEnd = itemOffset + item.nodeSize;
+        if (from < itemEnd && to > itemOffset) {
+          if (item.type.name !== "list_item") hasNonListBlock = true;
+          else {
+            replacements.push({
+              from: itemOffset + 1,
+              to: itemEnd - 1,
+              content: item.content,
+            });
+          }
+        }
+        itemOffset = itemEnd;
+      });
+    });
+
+    if (hasNonListBlock || replacements.length === 0) return false;
+    if (!dispatch) return true;
+
+    const tr = state.tr;
+    for (const replacement of [...replacements].reverse()) {
+      tr.replaceWith(replacement.from, replacement.to, blockquote.create(null, replacement.content));
+    }
+    const first = replacements[0]!;
+    tr.setSelection(TextSelection.near(tr.doc.resolve(first.from + 1)));
+    dispatch(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/** 引用切换：已在引用内则提升一级退出；列表内包裹列表项内容，其余块包裹为引用。 */
 export function toggleBlockquote(): Command {
   const blockquote = markdownSchema.nodes["blockquote"];
   return (state, dispatch) => {
     if (inAncestor(state, "blockquote")) return lift(state, dispatch);
-    return blockquote ? wrapIn(blockquote)(state, dispatch) : false;
+    if (!blockquote) return false;
+    return wrapListItemsInBlockquote(blockquote)(state, dispatch) || wrapIn(blockquote)(state, dispatch);
   };
 }
 
