@@ -97,20 +97,23 @@ test("M52：分栏模式下源码与预览按源码行号双向定位", async ()
       .poll(() => preview.evaluate((element) => (element as HTMLElement).scrollHeight - (element as HTMLElement).clientHeight))
       .toBeGreaterThan(100);
 
-    // 源码滚到 60%：预览对应块应落在预览视口靠上位置，而不是同一滚动比例。
+    // 源码滚到 60%：源码视口 1/3 行对应的预览块应落到预览视口 1/3 附近，而不是同一滚动比例。
     await source.evaluate((element) => {
       const host = element as HTMLElement;
       host.scrollTop = (host.scrollHeight - host.clientHeight) * 0.6;
     });
-    const centerLine = await sourceLineAtRatio(source, 0.5);
-    expect(centerLine).not.toBeNull();
-    await expect.poll(() => previewAnchorForLine(preview, centerLine!)).not.toBeNull();
-    const anchor = await previewAnchorForLine(preview, centerLine!);
-    expect(anchor!.line).toBeCloseTo(centerLine!, -1);
+    // CodeMirror updates its virtual viewport after the scroll event; wait for
+    // the rendered .cm-line nodes to catch up before reading them from the DOM.
+    await page.waitForTimeout(200);
+    await expect.poll(() => sourceLineAtRatio(source, 1 / 3)).not.toBeNull();
+    const syncLine = await sourceLineAtRatio(source, 1 / 3);
+    await expect.poll(() => previewAnchorForLine(preview, syncLine!)).not.toBeNull();
+    const anchor = await previewAnchorForLine(preview, syncLine!);
+    expect(anchor!.line).toBeCloseTo(syncLine!, -1);
     expect(anchor!.ratio).toBeGreaterThan(0.1);
     expect(anchor!.ratio).toBeLessThan(0.6);
 
-    // 预览滚到标题 40（源码第 157 行）：源码对应行应落到 1/3 高度处。
+    // 预览把标题 40（源码第 157 行）滚到视口 1/3：源码 1/3 行应与之对应。
     const targetLine = 4 * 40 - 3;
     await preview.evaluate((element, line) => {
       const host = element as HTMLElement;
@@ -121,9 +124,10 @@ test("M52：分栏模式下源码与预览按源码行号双向定位", async ()
         host.scrollTop +=
           target.getBoundingClientRect().top -
           host.getBoundingClientRect().top -
-          host.clientHeight / 2;
+          host.clientHeight / 3;
       }
     }, targetLine);
+    await page.waitForTimeout(200);
     await expect.poll(() => sourceLineAtRatio(source, 1 / 3)).not.toBeNull();
     const sourceLine = await sourceLineAtRatio(source, 1 / 3);
     expect(Math.abs(sourceLine! - targetLine)).toBeLessThanOrEqual(4);

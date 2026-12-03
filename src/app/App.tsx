@@ -58,8 +58,9 @@ import type { PreviewDiffModel } from "../diff/preview";
 import { DEFAULT_DOC_DIFF, type DiffViewMode, type DocDiffState } from "../shared/diff";
 import {
   elementScrollRatio,
+  monotonicAnchorIndices,
   nearestAnchorForLine,
-  nearestAnchorForViewport,
+  nearestAnchorForViewportTop,
   ratioScrollTop,
   scrollElementToRatio,
   scrollTopForRatio,
@@ -2675,31 +2676,45 @@ export function App() {
     element.style.setProperty("--split-ratio", `${splitRatio}%`);
   }, [splitRatio, state.mode, state.activeId]);
 
-  // 分栏滚动联动只覆盖 Markdown：预览块带 data-src-line 块级锚点，源码视口中心行据此
-  // 与预览块双向精确对应；无可标注块时（如空文档）退回比例同步。只同步纵向。
-  // 其他格式暂不参与联动。syncing 记录程序化滚动的来源，避免另一侧 scroll 事件回写。
+  // Markdown split-view scroll sync: preview blocks carry data-src-line anchors,
+  // and both panes map the same viewport ratio (1/3) onto source lines.
+  // Other formats do not participate. Only vertical scrolling is synced.
+  //
+  // Echo suppression is position-based, not time-based. Every programmatic write
+  // records the exact scrollTop of the target pane. Its scroll event is ignored
+  // only if it arrives at that position within ECHO_MS. Any real user input
+  // (wheel, keyboard, pointer) clears pending echoes, so keyboard scrolling and
+  // scrollbar dragging are never swallowed by a stale cooldown window.
   useEffect(() => {
     if (state.mode !== "split" || active?.format !== "markdown") return;
     const source = sourcePaneRef.current?.querySelector<HTMLElement>(".cm-scroller");
     const preview = previewPaneRef.current?.querySelector<HTMLElement>(".preview-pane");
     if (!source || !preview) return;
-    let syncing: HTMLElement | null = null;
-    let release = 0;
+    const RATIO = 1 / 3;
+    const ECHO_MS = 250;
+    type Pane = "source" | "preview";
+    const expected = new Map<Pane, { top: number; until: number }>();
+    const panes: Record<Pane, HTMLElement> = { source, preview };
 
-    const releaseSync = (from: HTMLElement): void => {
-      syncing = from;
-      window.cancelAnimationFrame(release);
-      release = window.requestAnimationFrame(() => {
-        syncing = null;
-      });
-    };
-
-    // 每次读取实时 DOM：预览 HTML 异步渲染且代码块增强会替换节点，不能缓存元素引用。
+    // Read live DOM on every sync: preview HTML is rendered asynchronously and
+    // code-block enhancement replaces nodes, so element references go stale.
+    // Only visible outermost blocks with forward-moving source lines are used:
+    // nested list/table cells share ranges, hidden MyST tabs have zero geometry,
+    // and expanded directives reuse relative line numbers such as 1 or 6.
     const readAnchors = (): { elements: HTMLElement[]; anchors: LineAnchorGeometry[] } => {
-      const elements = [...preview.querySelectorAll<HTMLElement>("[data-src-line]")];
+      const elements = [...preview.querySelectorAll<HTMLElement>("[data-src-line]")].filter(
+        (element) => {
+          const rect = element.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            !element.parentElement?.closest("[data-src-line]")
+          );
+        },
+      );
       const hostRect = preview.getBoundingClientRect();
       const scrollTop = preview.scrollTop;
-      const anchors = elements.map((element) => {
+      const candidates = elements.map((element) => {
         const rect = element.getBoundingClientRect();
         const start = Number(element.dataset.srcLine);
         const end = Number(element.dataset.srcEndLine ?? element.dataset.srcLine);
@@ -2710,62 +2725,103 @@ export function App() {
           bottom: rect.bottom - hostRect.top + scrollTop,
         };
       });
-      return { elements, anchors };
+      const indices = monotonicAnchorIndices(candidates);
+      return {
+        elements: indices.map((index) => elements[index]!),
+        anchors: indices.map((index) => candidates[index]!),
+      };
     };
 
-    const ratioSync = (from: HTMLElement, to: HTMLElement): void => {
-      const ratio = elementScrollRatio(from);
+    const writeScroll = (pane: Pane, top: number): void => {
+      const host = panes[pane];
+      if (Math.abs(host.scrollTop - top) < 1) return;
+      host.scrollTop = top;
+      expected.set(pane, { top: host.scrollTop, until: performance.now() + ECHO_MS });
+    };
+
+    const isEcho = (pane: Pane): boolean => {
+      const pending = expected.get(pane);
+      if (!pending) return false;
+      expected.delete(pane);
+      return (
+        performance.now() <= pending.until &&
+        Math.abs(panes[pane].scrollTop - pending.top) <= 2
+      );
+    };
+
+    const ratioSync = (from: Pane, to: Pane): void => {
+      const ratio = elementScrollRatio(panes[from]);
       if (ratio === null) return;
-      const top = scrollTopForRatio(to, ratio);
-      if (Math.abs(to.scrollTop - top) < 1) return;
-      releaseSync(from);
-      to.scrollTop = top;
+      writeScroll(to, scrollTopForRatio(panes[to], ratio));
     };
 
-    const apply = (from: HTMLElement, to: HTMLElement): void => {
-      if (syncing !== null && syncing !== from) return;
+    const apply = (from: Pane): void => {
+      const to: Pane = from === "source" ? "preview" : "source";
       const { elements, anchors } = readAnchors();
       if (anchors.length === 0) {
         ratioSync(from, to);
         return;
       }
-      if (from === source) {
-        // 源码视口中心行 → 最近的预览块，把该块放到视口 1/3 处。
-        const line = sourceEditorRef.current?.getViewportCenterLine();
+      if (from === "source") {
+        // Source line at 1/3 viewport -> nearest preview block at 1/3 viewport.
+        const line = sourceEditorRef.current?.getViewportLineAtRatio(RATIO);
         if (!line) return;
         const index = nearestAnchorForLine(anchors, line);
-        if (index === null) return;
-        const target = elements[index];
+        const target = index === null ? undefined : elements[index];
         if (!target) return;
         const rect = target.getBoundingClientRect();
         const hostRect = preview.getBoundingClientRect();
-        const top = ratioScrollTop(
-          preview.scrollTop,
-          rect.top - hostRect.top,
-          preview.clientHeight,
+        writeScroll(
+          "preview",
+          ratioScrollTop(
+            preview.scrollTop,
+            rect.top - hostRect.top,
+            preview.clientHeight,
+            RATIO,
+          ),
         );
-        if (Math.abs(preview.scrollTop - top) < 1) return;
-        releaseSync(from);
-        preview.scrollTop = top;
         return;
       }
-      // 预览视口中心块 → 源码行，只滚动源码，不改光标。
-      const center = preview.scrollTop + preview.clientHeight / 2;
-      const index = nearestAnchorForViewport(anchors, center);
+      // Preview marker at 1/3 viewport -> source line at the same ratio.
+      const marker = preview.scrollTop + preview.clientHeight * RATIO;
+      const index = nearestAnchorForViewportTop(anchors, marker);
       const anchor = index === null ? undefined : anchors[index];
       if (!anchor?.start) return;
-      releaseSync(from);
-      sourceEditorRef.current?.revealLineAtRatio(anchor.start);
+      if (sourceEditorRef.current?.getViewportLineAtRatio(RATIO) === anchor.start) return;
+      sourceEditorRef.current?.revealLineAtRatio(anchor.start, RATIO);
+      expected.set("source", { top: source.scrollTop, until: performance.now() + ECHO_MS });
     };
 
-    const onSource = (): void => apply(source, preview);
-    const onPreview = (): void => apply(preview, source);
+    const onSource = (): void => {
+      if (isEcho("source")) return;
+      apply("source");
+    };
+    const onPreview = (): void => {
+      if (isEcho("preview")) return;
+      apply("preview");
+    };
+
+    // Real input always outranks a pending programmatic echo.
+    const clearEcho = (): void => expected.clear();
     source.addEventListener("scroll", onSource, { passive: true });
     preview.addEventListener("scroll", onPreview, { passive: true });
+    source.addEventListener("wheel", clearEcho, { passive: true });
+    preview.addEventListener("wheel", clearEcho, { passive: true });
+    source.addEventListener("pointerdown", clearEcho, { passive: true });
+    preview.addEventListener("pointerdown", clearEcho, { passive: true });
+    source.addEventListener("keydown", clearEcho, { passive: true });
+    preview.addEventListener("keydown", clearEcho, { passive: true });
+    window.addEventListener("pointerdown", clearEcho, true);
     return () => {
-      window.cancelAnimationFrame(release);
       source.removeEventListener("scroll", onSource);
       preview.removeEventListener("scroll", onPreview);
+      source.removeEventListener("wheel", clearEcho);
+      preview.removeEventListener("wheel", clearEcho);
+      source.removeEventListener("pointerdown", clearEcho);
+      preview.removeEventListener("pointerdown", clearEcho);
+      source.removeEventListener("keydown", clearEcho);
+      preview.removeEventListener("keydown", clearEcho);
+      window.removeEventListener("pointerdown", clearEcho, true);
     };
   }, [state.mode, state.activeId, active?.format]);
 

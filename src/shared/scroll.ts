@@ -119,3 +119,48 @@ export function nearestAnchorForViewport(
   }
   return best;
 }
+
+/**
+ * Find the anchor whose top edge is closest to a viewport marker.
+ *
+ * Source-to-preview sync places an anchor's *top* at the viewport ratio, so the
+ * reverse lookup must use the same edge. Comparing centers maps tall blocks to
+ * an earlier line and makes the two panes pull each other back and forth.
+ */
+export function nearestAnchorForViewportTop(
+  anchors: readonly LineAnchorGeometry[],
+  y: number,
+): number | null {
+  let best: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < anchors.length; index += 1) {
+    const anchor = anchors[index];
+    if (!anchor) continue;
+    const distance = Math.abs(anchor.top - y);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * Return anchors whose source line ranges advance strictly in DOM order.
+ *
+ * MyST directive expansion reuses relative line numbers (1, 6, ...) for generated
+ * children. Those anchors can sit at the bottom of the preview while still
+ * pointing at line 1, which makes reverse sync jump to the top of the document.
+ * Strictly increasing starts also drops nested fragments that share a line.
+ */
+export function monotonicAnchorIndices(anchors: readonly LineAnchorGeometry[]): number[] {
+  const indices: number[] = [];
+  let lastStart = 0;
+  for (let index = 0; index < anchors.length; index += 1) {
+    const anchor = anchors[index];
+    if (!anchor || anchor.end < anchor.start || anchor.start <= lastStart) continue;
+    indices.push(index);
+    lastStart = anchor.start;
+  }
+  return indices;
+}

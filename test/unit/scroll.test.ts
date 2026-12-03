@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   elementScrollRatio,
+  monotonicAnchorIndices,
   nearestAnchorForLine,
   nearestAnchorForViewport,
+  nearestAnchorForViewportTop,
   ratioMargin,
   ratioScrollTop,
   scrollTopForRatio,
@@ -94,5 +96,23 @@ describe("分栏行号锚点", () => {
     expect(nearestAnchorForViewport(anchors, 270)).toBe(1); // 块中心 270
     expect(nearestAnchorForViewport(anchors, 690)).toBe(2); // 块中心 690
     expect(nearestAnchorForViewport(anchors, 150)).toBe(0); // 距中心 50 为 100，距中心 270 为 120
+  });
+
+  it("预览视口标记按块顶边匹配，避免高块映射回上一行", () => {
+    expect(nearestAnchorForViewportTop(anchors, 300)).toBe(1); // tops 200/600: 300 is nearer 200
+    expect(nearestAnchorForViewportTop(anchors, 600)).toBe(2); // top 600 matches the third block
+    expect(nearestAnchorForViewportTop([], 300)).toBeNull();
+  });
+
+  it("drops nested and MyST-relative anchors with non-forward line numbers", () => {
+    const mixed: LineAnchorGeometry[] = [
+      { start: 1, end: 1, top: 24, bottom: 60 },
+      { start: 1, end: 1, top: 24, bottom: 60 },
+      { start: 7, end: 9, top: 192, bottom: 300 },
+      { start: 1, end: 3, top: 900, bottom: 980 },
+      { start: 6, end: 6, top: 1010, bottom: 1040 },
+      { start: 121, end: 121, top: 1200, bottom: 1230 },
+    ];
+    expect(monotonicAnchorIndices(mixed)).toEqual([0, 2, 5]);
   });
 });

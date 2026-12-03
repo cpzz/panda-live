@@ -1064,33 +1064,41 @@ export class SourceEditor {
   }
 
   /**
-   * 视口中心所在的源码行号（1 基），用于分栏时把源码位置映射到预览块。
-   * posAtCoords 使用视口坐标；视口未布局时返回 1。
+   * Source line at a given viewport height ratio (1-based), used to map the
+   * source position onto preview anchors in split mode.
+   *
+   * posAtCoords returns null when the sampled y is outside CodeMirror's current
+   * viewport, which happens right after a scroll event and used to fall back to
+   * line 1 (jumping to the top of the document). lineBlockAtHeight uses the
+   * height oracle instead and stays valid for the whole document.
    */
-  getViewportCenterLine(): number {
+  getViewportLineAtRatio(ratio = 1 / 3): number {
     const scroller = this.view.scrollDOM;
     if (scroller.clientHeight <= 0) return 1;
     const rect = scroller.getBoundingClientRect();
-    const pos = this.view.posAtCoords({
-      x: rect.left + Math.min(4, Math.max(1, rect.width / 2)),
-      y: rect.top + rect.height / 2,
-    });
-    if (pos == null) return 1;
-    return this.view.state.doc.lineAt(pos).number;
+    const y = rect.top + rect.height * Math.min(1, Math.max(0, ratio));
+    const block = this.view.lineBlockAtHeight(Math.max(0, y - this.view.documentTop));
+    return this.view.state.doc.lineAt(block.from).number;
   }
 
   /**
-   * 只把源码滚到指定行的 1/3 高度处，不改光标、不抢焦点。
-   * 预览 → 源码的行号锚点同步使用；与 setCursorAtRatio 的跳转语义区分开。
+   * Scroll the source to the requested line at the given viewport ratio without
+   * touching the selection or stealing focus. Unlike EditorView.scrollIntoView,
+   * this writes scrollTop synchronously, so the split-view echo can be matched
+   * against the exact target position instead of a timing window.
    */
   revealLineAtRatio(line: number, ratio = 1 / 3): void {
     const state = this.view.state;
     const lineInfo = state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
-    const viewportHeight = this.view.scrollDOM.clientHeight;
-    const yMargin = viewportHeight > 0 ? ratioMargin(viewportHeight, ratio) : 0;
-    this.view.dispatch({
-      effects: EditorView.scrollIntoView(lineInfo.from, { y: "start", yMargin }),
-    });
+    const scroller = this.view.scrollDOM;
+    const viewportHeight = scroller.clientHeight;
+    if (viewportHeight <= 0) return;
+    const yMargin = ratioMargin(viewportHeight, ratio);
+    const block = this.view.lineBlockAt(lineInfo.from);
+    const offset = block.top + this.view.documentTop - scroller.getBoundingClientRect().top;
+    const max = Math.max(0, scroller.scrollHeight - viewportHeight);
+    const target = Math.min(max, Math.max(0, scroller.scrollTop + offset - yMargin));
+    if (Math.abs(scroller.scrollTop - target) >= 1) scroller.scrollTop = target;
   }
 
   /**
