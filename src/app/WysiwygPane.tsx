@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EditorState } from "prosemirror-state";
 import { PandaEditor } from "../editor/editor";
 import type { PMJson } from "../editor/schema";
@@ -32,7 +32,6 @@ export function WysiwygPane({
   onChange,
   onNotice,
   pasteAsMarkdown,
-  toolbarHost,
   onRequestDocumentPath,
 }: {
   document: DocumentState;
@@ -44,12 +43,11 @@ export function WysiwygPane({
   onChange(content: string): void;
   onNotice?(message: string): void;
   pasteAsMarkdown?: boolean;
-  /** 块级工具栏的挂载容器（固定模式条左侧）。 */
-  toolbarHost?: HTMLElement | null;
   /** 无路径文档插入图片前请求另存为，返回保存后的路径。 */
   onRequestDocumentPath?: () => Promise<string | null>;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const editorRef = useRef<PandaEditor | null>(null);
   const savedRef = useRef(new Map<string, SavedWysiwygState>());
   const blockRangesRef = useRef<BlockLineRange[] | null>(null);
@@ -122,7 +120,7 @@ export function WysiwygPane({
         onChange: (docJson) => onChangeRef.current(serializeMarkdown(docJson)),
         onNotice: (message) => noticeRef.current?.(message),
         pasteAsMarkdown: () => pasteMdRef.current,
-        toolbarHost: toolbarHost ?? null,
+        toolbarHost,
         // 粘贴/拖入图片：写入文档同目录 assets/，Markdown 中只保存相对路径。
         onImportImage: async ({ data, mime, fileName }) => {
           let documentPath = documentRef.current.path;
@@ -206,9 +204,9 @@ export function WysiwygPane({
     };
   }, [document.id, document.revision, document.readOnly, document.content, document.format, mode]);
 
-  // 模式条挂载点可能晚于编辑器创建（React 回调 ref），就绪后把块级工具栏移过去。
+  // 工具栏容器由回调 ref 提供，挂载后把块级工具栏移到滚动区之外。
   useEffect(() => {
-    editorRef.current?.setToolbarHost(toolbarHost ?? null);
+    editorRef.current?.setToolbarHost(toolbarHost);
   }, [toolbarHost]);
 
   // 另存为/重命名改变文档路径后，重新解析相对图片。
@@ -291,6 +289,7 @@ export function WysiwygPane({
         request={mode === "wysiwyg" ? searchRequest : null}
         onClose={() => undefined}
       />
+      <div className="wysiwyg-toolbar" ref={setToolbarHost} />
       <div className="wysiwyg-host" ref={hostRef} />
     </div>
   );

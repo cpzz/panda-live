@@ -41,8 +41,8 @@ test("M14：全部标签下拉列出并切换文档", async () => {
     await expect(page.locator(".tabstrip > .tabstrip-divider")).toHaveCount(0);
     const tabGap = await page.evaluate(() => {
       const button = document.querySelector<HTMLElement>(".tab-overflow-button")!;
-      const firstTab = document.querySelector<HTMLElement>(".tabstrip-items .tab-item")!;
-      return firstTab.getBoundingClientRect().left - button.getBoundingClientRect().right;
+      const strip = document.querySelector<HTMLElement>(".tabstrip-scroll")!;
+      return strip.getBoundingClientRect().left - button.getBoundingClientRect().right;
     });
     expect(tabGap).toBeGreaterThanOrEqual(4);
     await expect(page.locator(".tabstrip-scroll")).toHaveAttribute("data-overflow", "true");

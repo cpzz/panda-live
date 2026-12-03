@@ -423,6 +423,8 @@
 }
 
 :root[data-theme^="glass"] .tabstrip {
+  position: relative;
+  z-index: 14;
   background-color: var(--glass-bg);
   background-image: linear-gradient(180deg, var(--glass-highlight), transparent 70%);
   border-color: var(--glass-border);
@@ -430,7 +432,7 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
 }
 
-/* Keep tooltips above the blurred tab strip. */
+/* Keep tab tooltips above the blurred tab strip and the editor toolbar. */
 :root[data-theme^="glass"] .tabstrip-modes {
   position: relative;
   z-index: 13;

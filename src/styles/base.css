@@ -936,7 +936,7 @@ button {
   flex-direction: column;
 }
 
-/* 原模式条整组移入 Tab 栏右侧操作区：工具区可横向滚动，避免挤压标签区。 */
+/* Tab 栏右侧只保留模式/导出/git 入口；Git 工具区可横向滚动，避免挤压标签区。 */
 .tabstrip-divider {
   flex: 0 0 auto;
   align-self: stretch;
@@ -956,7 +956,6 @@ button {
   padding: 0 4px;
 }
 
-.tabstrip-modes .mode-bar-tools,
 .tabstrip-modes .mode-bar-git {
   flex: 0 1 auto;
   min-width: 0;
@@ -965,19 +964,8 @@ button {
   scrollbar-width: none;
 }
 
-.tabstrip-modes .mode-bar-tools::-webkit-scrollbar,
 .tabstrip-modes .mode-bar-git::-webkit-scrollbar {
   display: none;
-}
-
-/* 块级工具栏移入 Tab 栏后不再吸顶，也不需要换行增高。 */
-.tabstrip-modes .mode-bar-tools .block-toolbar {
-  position: static;
-  z-index: auto;
-  flex-wrap: nowrap;
-  padding: 0;
-  border-bottom: 0;
-  background: transparent;
 }
 
 .mode-bar-divider {
@@ -1109,6 +1097,19 @@ button {
 
 .wysiwyg-pane {
   background: var(--surface);
+}
+
+.wysiwyg-toolbar {
+  position: relative;
+  z-index: 13;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wysiwyg-toolbar .block-toolbar {
+  position: static;
+  z-index: auto;
+  min-width: 100%;
 }
 
 .wysiwyg-host {

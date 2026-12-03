@@ -699,21 +699,28 @@ test("M38：模式条布局与默认模式", async () => {
     await expect(modes.nth(3)).toHaveAccessibleName("预览");
     await expect(modes.nth(3)).toHaveAttribute("aria-pressed", "true");
 
-    // 所见即所得模式：块级工具栏在模式条左侧，模式按钮在右侧。
+    // 所见即所得模式：块级工具栏是编辑区顶部独立栏，不放进 Tab 栏模式区。
     await page.getByRole("button", { name: "所见即所得", exact: true }).click();
     const editor = page.locator(".prose-editor");
     await expect(editor).toBeVisible();
-    const tools = bar.locator(".mode-bar-tools .block-toolbar");
+    const tools = page.locator(".wysiwyg-toolbar > .block-toolbar");
     await expect(tools).toBeVisible();
+    await expect(bar.locator(".block-toolbar")).toHaveCount(0);
     const toolsBox = await tools.boundingBox();
     const modesBox = await bar.locator(".mode-bar-modes").boundingBox();
+    const hostBox = await page.locator(".wysiwyg-host").boundingBox();
+    const editorBox = await editor.boundingBox();
     expect(toolsBox).not.toBeNull();
     expect(modesBox).not.toBeNull();
-    expect(toolsBox!.x).toBeLessThan(modesBox!.x);
+    expect(hostBox).not.toBeNull();
+    expect(editorBox).not.toBeNull();
+    expect(toolsBox!.y).toBeGreaterThanOrEqual(modesBox!.y + modesBox!.height - 1);
+    expect(hostBox!.y).toBeGreaterThanOrEqual(toolsBox!.y + toolsBox!.height - 1);
+    expect(editorBox!.y).toBeGreaterThanOrEqual(hostBox!.y - 1);
 
-    // 非 WYSIWYG 模式：块级工具栏从模式条移回编辑器面板。
+    // 非 WYSIWYG 模式：块级工具栏随 WYSIWYG 面板隐藏。
     await page.getByRole("button", { name: "源码", exact: true }).click();
-    await expect(bar.locator(".block-toolbar")).toHaveCount(0);
+    await expect(tools).toBeHidden();
 
     // 打开 .txt：没有渲染预览，模式条只保留「源码」（+ 仓库内的 git 按钮）。
     await mockOpen(textPath);

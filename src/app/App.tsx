@@ -1549,8 +1549,6 @@ export function App() {
   }, [workspaces]);
   const [compileSignal, setCompileSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** 模式条左侧的块级工具栏挂载点；由 React 回调 ref 写入。 */
-  const [modeToolbarHost, setModeToolbarHost] = useState<HTMLDivElement | null>(null);
   /** git 模式下模式条左侧的 Git 工具区挂载点；GitPane 通过 portal 渲染到这里。 */
   const [gitToolbarHost, setGitToolbarHost] = useState<HTMLDivElement | null>(null);
   /** 进入 Git 差异前的模式，用于工具栏按钮切回。 */
@@ -1687,7 +1685,7 @@ export function App() {
   const activeFormat = active?.format ?? "";
   const activeId = active?.id ?? "";
   // 模式控件：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
-  // 整组位于 Tab 栏右侧操作区；git 模式下左侧显示 Git 工具，右侧显示模式按钮 + git 按钮。见 §21.15。
+  // Tab 栏右侧保留模式/导出/git 入口；git 模式下左侧显示 Git 工具。见 §21.15。
   const modeBarVisible = Boolean(active) && !activeIsBinary;
   const modeBarModes: EditorMode[] =
     active?.format === "markdown"
@@ -1695,26 +1693,17 @@ export function App() {
       : formatHasPreview(activeFormat)
         ? ["source", "split", "preview"]
         : ["source"];
-  const showModeBarDivider =
-    modeBarVisible && state.mode === "wysiwyg" && active?.format === "markdown" && !active.readOnly;
   // 模式条导出入口：Markdown 为 HTML / PDF 下拉，PlantUML / Mermaid 直接导出 SVG。
   const exportAsMarkdown = active?.format === "markdown";
   const exportAsDiagram = active?.format === "plantuml" || active?.format === "mermaid";
   const showExportButton =
     modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
 
-  // 原编辑区顶部模式条整条移入 Tab 栏右侧操作区：块级工具栏/Git 工具经 portal 挂载，
-  // 显示模式按钮与导出按钮随当前格式显示。二进制文件不渲染整组控件。
+  // Tab 栏右侧保留模式/导出/git 入口；Git 工具经 portal 挂载。
+  // WYSIWYG 块级工具栏由编辑器直接渲染在显示区顶部，不再占用 Tab 栏。
   const modeControls = modeBarVisible ? (
     <>
-      {state.mode === "git" ? (
-        <div className="mode-bar-git" ref={setGitToolbarHost} />
-      ) : (
-        <>
-          <div className="mode-bar-tools" ref={setModeToolbarHost} />
-          {showModeBarDivider && <span className="mode-bar-divider" aria-hidden="true" />}
-        </>
-      )}
+      {state.mode === "git" && <div className="mode-bar-git" ref={setGitToolbarHost} />}
       <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
         {modeBarModes.map((mode) => (
           <button
@@ -3508,7 +3497,6 @@ export function App() {
                 onChange={(content) => manager.updateContent(active.id, content)}
                 onNotice={(message) => manager.showNotice("info", message)}
                 pasteAsMarkdown={settings.editor.pasteAsMarkdown}
-                toolbarHost={state.mode === "wysiwyg" ? modeToolbarHost : null}
                 onRequestDocumentPath={async () => {
                   const current = activeRef.current;
                   if (!current) return null;

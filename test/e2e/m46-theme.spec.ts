@@ -263,6 +263,9 @@ test("M46：磨砂主题模式条气泡显示在编辑器内容之上", async ()
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "glass");
 
+    const tabstrip = page.locator(".tabstrip");
+    await expect(tabstrip).toHaveCSS("position", "relative");
+    await expect(tabstrip).toHaveCSS("z-index", "14");
     const modeBar = page.locator(".tabstrip-modes");
     await expect(modeBar).toHaveCSS("position", "relative");
     await expect(modeBar).toHaveCSS("z-index", "13");
