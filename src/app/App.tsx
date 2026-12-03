@@ -1772,7 +1772,7 @@ export function App() {
                     void exportHtmlActive();
                   }}
                 >
-                  <Icon name="file-html" size={14} className="export-menu-icon" />
+                  <Icon name="export-html" size={14} className="export-menu-icon" />
                   <span>{t("导出 HTML…")}</span>
                 </button>
                 <button

@@ -1,5 +1,10 @@
 import type { ReactNode, SVGProps } from "react";
 import type { OutlineSymbol } from "../formats/outline";
+import {
+  builtinFormatFor,
+  CODE_FORMATS as REGISTRY_CODE_FORMATS,
+  type BuiltinDocumentFormat,
+} from "../formats/registry";
 
 /*
  * 图标参考 markdown-viewer 的 Lucide 图标：24×24 viewBox、描边 2px。
@@ -54,8 +59,8 @@ const ICONS = {
       <path d="M9 18v-6h2.5a1.75 1.75 0 0 1 0 3.5H9" />
     </>
   ),
-  /** Markdown 导出：文件轮廓 + 字母 M + 导出箭头 */
-  "file-markdown": (
+  /** Markdown 导出动作：文件轮廓 + 字母 M + 导出箭头 */
+  "export-markdown": (
     <>
       <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
       <path d="M14 2v5a1 1 0 0 0 1 1h5" />
@@ -90,8 +95,8 @@ const ICONS = {
       <path d="M11 13.6v2.3l2-1.15z" />
     </>
   ),
-  /** HTML 文档：文件轮廓 + 尖括号与斜线 */
-  "file-html": (
+  /** HTML 导出动作：文件轮廓 + 尖括号与导出箭头 */
+  "export-html": (
     <>
       <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
       <path d="M14 2v5a1 1 0 0 0 1 1h5" />
@@ -100,13 +105,110 @@ const ICONS = {
       <path d="m12.8 12.2-0.6 6" />
     </>
   ),
-  /** PlantUML / Mermaid 图表文档 */
-  diagram: (
+  /** Markdown 文件：文件轮廓 + 字母 M */
+  "file-markdown": (
     <>
-      <rect x="3" y="3" width="6" height="5" rx="1" />
-      <rect x="15" y="16" width="6" height="5" rx="1" />
-      <path d="M6 8v4a3 3 0 0 0 3 3h4" />
-      <path d="m11 13 2 2-2 2" />
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="M8 18v-6l2.2 3.2L12.5 12l2.3 3.2L17 12v6" />
+    </>
+  ),
+  /** HTML 文件：文件轮廓 + 尖括号与斜线 */
+  "file-html": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="m9 13-2 2 2 2" />
+      <path d="m15 13 2 2-2 2" />
+      <path d="m12.5 12.5-1 5.5" />
+    </>
+  ),
+  /** 图片文件：文件轮廓 + 太阳与山形 */
+  "file-image": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <circle cx="10" cy="13.5" r="1.1" />
+      <path d="m8 18 3-3 2 2 2.5-2.5L17 17" />
+    </>
+  ),
+  /** JSON / YAML 等结构化配置：文件轮廓 + 花括号 */
+  "file-json": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="M10.5 13c-1.4 0-1.4 1-1.4 2s0 2-1.4 2" />
+      <path d="M13.5 13c1.4 0 1.4 1 1.4 2s0 2 1.4 2" />
+    </>
+  ),
+  /** INI / TOML 等配置文件：文件轮廓 + 滑杆 */
+  "file-settings": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="M8.5 13h7" />
+      <path d="M8.5 17h7" />
+      <circle cx="11" cy="13" r="1" />
+      <circle cx="14" cy="17" r="1" />
+    </>
+  ),
+  /** SQL 文件：文件轮廓 + 数据库 */
+  "file-database": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <ellipse cx="12.5" cy="13" rx="4" ry="1.4" />
+      <path d="M8.5 13v4c0 .8 1.8 1.4 4 1.4s4-.6 4-1.4v-4" />
+      <path d="M8.5 15c0 .8 1.8 1.4 4 1.4s4-.6 4-1.4" />
+    </>
+  ),
+  /** Shell 脚本：文件轮廓 + 终端提示符 */
+  "file-terminal": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="m8.5 13 2.5 2-2.5 2" />
+      <path d="M13 17h3.5" />
+    </>
+  ),
+  /** 音频文件：文件轮廓 + 音符 */
+  "file-audio": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="M11 16.5V12.5l4-1v4" />
+      <ellipse cx="10" cy="16.5" rx="1.3" ry="1" />
+      <ellipse cx="14" cy="15.5" rx="1.3" ry="1" />
+    </>
+  ),
+  /** 视频文件：文件轮廓 + 播放框 */
+  "file-video": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <rect x="8" y="12.5" width="9" height="6" rx="1" />
+      <path d="m11.5 14 2 1.5-2 1.5z" />
+    </>
+  ),
+  /** 压缩包：文件轮廓 + 拉链盒 */
+  "file-archive": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <rect x="8" y="12.5" width="9" height="6" rx="1" />
+      <path d="M11 12.5v6" />
+      <path d="M13.5 15h1" />
+    </>
+  ),
+  /** PlantUML / Mermaid 图表文件：文件轮廓 + 节点连线 */
+  "file-diagram": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <rect x="8" y="12" width="4" height="3" rx="0.7" />
+      <rect x="13" y="16" width="4" height="3" rx="0.7" />
+      <path d="M10 15v1.2a1.3 1.3 0 0 0 1.3 1.3H13" />
+      <path d="m11.5 16.5 1.5 1-1.5 1" />
     </>
   ),
   "file-plus": (
@@ -493,24 +595,54 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-const TEXT_FILE_EXT = /\.(md|markdown|mdown|mkd|qmd|rmd|mdx|myst|mst|adoc|txt)$/i;
-const CODE_FILE_EXT = /\.(tex|latex|mml|mathml)$/i;
-const DIAGRAM_FILE_EXT = /\.(puml|plantuml|mmd|mermaid)$/i;
-const PDF_FILE_EXT = /\.pdf$/i;
-const WORD_FILE_EXT = /\.(docx|docm|dotx|dotm|doc)$/i;
-const EXCEL_FILE_EXT = /\.(xlsx|xlsm|xlsb|xls)$/i;
+/** 文件树/标签页图标按内置格式映射，避免与 formats/registry.ts 的扩展名规则重复。 */
+const FORMAT_ICONS: Partial<Record<BuiltinDocumentFormat, IconName>> = {
+  markdown: "file-markdown",
+  pdf: "file-pdf",
+  image: "file-image",
+  docx: "file-word",
+  xlsx: "file-excel",
+  svg: "file-image",
+  text: "file-text",
+  plantuml: "file-diagram",
+  mermaid: "file-diagram",
+  json: "file-json",
+  yaml: "file-settings",
+  html: "file-html",
+  sql: "file-database",
+  shell: "file-terminal",
+  ini: "file-settings",
+  toml: "file-settings",
+};
+
+/** 代码类格式共用尖括号图标；LaTeX/MathML 也归入这一类。 */
+const CODE_ICON_FORMATS: ReadonlySet<BuiltinDocumentFormat> = new Set([
+  ...REGISTRY_CODE_FORMATS,
+  "latex",
+  "mathml",
+]);
+
+// 格式注册表未覆盖、但文件树仍会显示的常见类型。
 const PPTX_FILE_EXT = /\.(pptx|pptm|potx|potm|ppt)$/i;
+const AUDIO_FILE_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;
+const VIDEO_FILE_EXT = /\.(mp4|webm|mov|avi|mkv|m4v|ogv)$/i;
+const ARCHIVE_FILE_EXT = /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|zst)$/i;
 
 /** 按文件扩展名挑选标签页/文件树使用的文档图标。 */
 export function fileIconForPath(filePath: string | null | undefined): IconName {
   if (!filePath) return "file";
-  if (PDF_FILE_EXT.test(filePath)) return "file-pdf";
-  if (WORD_FILE_EXT.test(filePath)) return "file-word";
-  if (EXCEL_FILE_EXT.test(filePath)) return "file-excel";
-  if (PPTX_FILE_EXT.test(filePath)) return "file-pptx";
-  if (DIAGRAM_FILE_EXT.test(filePath)) return "diagram";
-  if (CODE_FILE_EXT.test(filePath)) return "file-code";
-  if (TEXT_FILE_EXT.test(filePath)) return "file-text";
+  // 目录名可能带点；只按文件名解析，避免把目录后缀误判为文件类型。
+  const name = filePath.split(/[\\/]/).pop() ?? filePath;
+  const format = builtinFormatFor(name);
+  if (format) {
+    const icon = FORMAT_ICONS[format];
+    if (icon) return icon;
+    if (CODE_ICON_FORMATS.has(format)) return "file-code";
+  }
+  if (PPTX_FILE_EXT.test(name)) return "file-pptx";
+  if (AUDIO_FILE_EXT.test(name)) return "file-audio";
+  if (VIDEO_FILE_EXT.test(name)) return "file-video";
+  if (ARCHIVE_FILE_EXT.test(name)) return "file-archive";
   return "file";
 }
 

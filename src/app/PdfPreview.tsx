@@ -561,7 +561,7 @@ export function PdfPreview({
                 void Promise.resolve(onConvert()).finally(() => setConverting(false));
               }}
             >
-              <Icon name="file-markdown" />
+              <Icon name="export-markdown" />
             </button>
           )}
         </StatusZoomToolbar>
