@@ -10,6 +10,7 @@ test("M28：Markdown 页内目录锚点跳转", async () => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m28-"));
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m28-ud-"));
   const body = Array.from({ length: 40 }, (_, index) => `段落 ${index + 1}\n`).join("\n");
+  const tail = Array.from({ length: 24 }, (_, index) => `后段 ${index + 1}\n`).join("\n");
   const filePath = path.join(tempDir, "toc.md");
   await fs.writeFile(
     filePath,
@@ -17,6 +18,7 @@ test("M28：Markdown 页内目录锚点跳转", async () => {
       "# 目录",
       "",
       "[交付物信息](#sec-1)",
+      "[环境变量](#73-设置环境变量)",
       "",
       body,
       '<a id="sec-1"></a>',
@@ -24,6 +26,11 @@ test("M28：Markdown 页内目录锚点跳转", async () => {
       "## 交付物信息",
       "",
       "目标内容",
+      "",
+      tail,
+      "### 7.3 设置环境变量",
+      "",
+      "自动目标内容",
       "",
     ].join("\n"),
     "utf8",
@@ -63,6 +70,24 @@ test("M28：Markdown 页内目录锚点跳转", async () => {
       .toBe(true);
     // 拦截后不修改页面 URL。
     expect(await page.evaluate(() => window.location.hash)).toBe("");
+
+    // A heading without an explicit HTML anchor is reachable via its generated slug.
+    // The rendered href may percent-encode non-ASCII characters, so match by link text.
+    const headingLink = preview.locator("a").filter({ hasText: "环境变量" });
+    await expect(headingLink).toHaveCount(1);
+    await headingLink.click();
+    const heading = preview.locator("h3").filter({ hasText: "7.3 设置环境变量" });
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveAttribute("id", "73-设置环境变量");
+    await expect(heading).toHaveClass(/anchor-target/);
+    await expect
+      .poll(() =>
+        heading.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.top >= -20 && rect.top <= window.innerHeight - 40;
+        }),
+      )
+      .toBe(true);
 
     // 所见即所得：点击目录链接滚动到对应的原始 HTML 锚点块。
     await page.getByRole("button", { name: "所见即所得", exact: true }).click();

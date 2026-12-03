@@ -10,6 +10,7 @@ import { unified } from "unified";
 import type { Handlers } from "mdast-util-to-hast";
 import { katexMacros, singleDollarEnabled } from "../../services/math-settings";
 import { t } from "../../i18n";
+import { createSlugger } from "../../shared/slug";
 import type { MdNode } from "./mapping";
 import { expandMyst } from "./myst";
 
@@ -68,6 +69,48 @@ function annotateSourceLines(node: HastNode): void {
 
 function rehypeSourceLines() {
   return (tree: HastNode): void => annotateSourceLines(tree);
+}
+
+const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const RAW_ID_ATTRIBUTE = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+
+function hastTextContent(node: HastNode): string {
+  if (typeof node.value === "string") return node.value;
+  return (node.children ?? []).map(hastTextContent).join("");
+}
+
+/** Raw HTML is not parsed into hast nodes yet, so collect explicit ids from raw text. */
+function collectExplicitIds(node: HastNode, ids: Set<string>): void {
+  if (node.type === "raw" && typeof node.value === "string") {
+    for (const match of node.value.matchAll(RAW_ID_ATTRIBUTE)) {
+      const id = match[1] ?? match[2] ?? match[3];
+      if (id) ids.add(id);
+    }
+  }
+  for (const child of node.children ?? []) collectExplicitIds(child, ids);
+}
+
+/**
+ * Add `createSlugger`-based ids to preview headings so `[text](#slug)` works
+ * without an explicit `<a id>`. Shared with WYSIWYG; explicit HTML ids win,
+ * and repeated headings get `-1`, `-2` suffixes.
+ */
+function annotateHeadingSlugs(node: HastNode, slugger: (text: string) => string, explicitIds: Set<string>): void {
+  if (node.type === "element" && node.tagName && HEADING_TAGS.has(node.tagName)) {
+    const slug = slugger(hastTextContent(node));
+    if (!explicitIds.has(slug)) {
+      node.properties = { ...node.properties, id: slug };
+    }
+  }
+  for (const child of node.children ?? []) annotateHeadingSlugs(child, slugger, explicitIds);
+}
+
+function rehypeHeadingSlug() {
+  return (tree: HastNode): void => {
+    const explicitIds = new Set<string>();
+    collectExplicitIds(tree, explicitIds);
+    annotateHeadingSlugs(tree, createSlugger(), explicitIds);
+  };
 }
 
 /** 在 mdast 阶段展开 MyST 围栏指令（tab-set / grid），随后由下方 handler 转为 HTML。见 §8.2。 */
@@ -157,6 +200,7 @@ function buildProcessor(annotate: boolean, singleDollar: boolean) {
     // 允许原始 HTML 进入 hast 并原样输出（含内嵌 MathML、`<a id>` 锚点），
     // 输出前由 DOMPurify 白名单过滤，因此不会引入脚本或事件属性。
     .use(remarkRehype, { allowDangerousHtml: true, handlers: mystHandlers as unknown as Handlers })
+    .use(rehypeHeadingSlug)
     .use(rehypeKatex, { macros: katexMacros() });
   return annotate
     ? processor.use(rehypeSourceLines).use(rehypeStringify, { allowDangerousHtml: true })

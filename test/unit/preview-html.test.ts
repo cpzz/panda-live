@@ -14,6 +14,24 @@ describe("Markdown 预览中的原始 HTML", () => {
     expect(html).not.toContain("&lt;a");
   });
 
+  it("标题自动生成 slug，重复标题追加序号", async () => {
+    const html = await renderMarkdownToHtml("## 7.3 设置环境变量\n\n## 7.3 设置环境变量\n");
+    expect(html).toMatch(/<h2[^>]*id="73-设置环境变量"/);
+    expect(html).toMatch(/<h2[^>]*id="73-设置环境变量-1"/);
+  });
+
+  it("显式 HTML id 优先于同名标题 slug", async () => {
+    const html = await renderMarkdownToHtml('<a id="sec"></a>\n\n## sec\n');
+    expect(html.match(/id="sec"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<h2[^>]*id="sec"/);
+  });
+
+  it("带源行号的预览同样生成标题 slug", async () => {
+    const html = await renderMarkdownToHtml("## 7.3 设置环境变量\n", { annotateSource: true });
+    expect(html).toMatch(/<h2[^>]*id="73-设置环境变量"/);
+    expect(html).toMatch(/data-src-line="1"/);
+  });
+
   it("消毒后仍移除脚本与事件属性", async () => {
     const html = await renderMarkdownToHtml(
       '<a id="sec-1" onclick="alert(1)"></a>\n\n<script>alert(1)</script>\n',
