@@ -5,7 +5,7 @@ import path from "node:path";
 
 const CWD = path.resolve(".");
 
-test("M14：标签溢出时提供全部标签下拉并可切换", async () => {
+test("M14：全部标签下拉列出并切换文档", async () => {
   test.setTimeout(120_000);
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m14-"));
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "panda-m14-ud-"));
@@ -38,6 +38,23 @@ test("M14：标签溢出时提供全部标签下拉并可切换", async () => {
 
     const overflowButton = page.locator(".tab-overflow-button");
     await expect(overflowButton).toBeVisible();
+    await expect(page.locator(".tabstrip > .tabstrip-divider")).toHaveCount(0);
+    const tabGap = await page.evaluate(() => {
+      const button = document.querySelector<HTMLElement>(".tab-overflow-button")!;
+      const firstTab = document.querySelector<HTMLElement>(".tabstrip-items .tab-item")!;
+      return firstTab.getBoundingClientRect().left - button.getBoundingClientRect().right;
+    });
+    expect(tabGap).toBeGreaterThanOrEqual(4);
+    await expect(page.locator(".tabstrip-scroll")).toHaveAttribute("data-overflow", "true");
+    await expect(page.locator(".tab-scroll-group")).toBeVisible();
+    const dividerGap = await page.evaluate(() => {
+      const group = document.querySelector<HTMLElement>(".tab-scroll-group")!;
+      const divider = group.nextElementSibling as HTMLElement | null;
+      return divider ? divider.getBoundingClientRect().left - group.getBoundingClientRect().right : 0;
+    });
+    expect(dividerGap).toBeGreaterThanOrEqual(6);
+    await expect(page.getByRole("button", { name: "向左滚动标签" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "向右滚动标签" })).toBeVisible();
     await overflowButton.click();
 
     const menuItems = page.locator(".tab-menu-item");

@@ -117,6 +117,7 @@
   "固定 {0}": "Pin {0}",
   "标签操作": "Tab actions",
   "固定标签需先取消固定": "Unpin the tab before closing it",
+  "标签滚动": "Tab scrolling",
   "向左滚动标签": "Scroll tabs left",
   "向右滚动标签": "Scroll tabs right",
   "确定关闭全部 {0} 个文档吗？": "Close all {0} documents?",

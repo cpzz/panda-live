@@ -39,8 +39,7 @@ test("M46：基础主题与八套渐变磨砂主题可切换且样式隔离", as
     await page.keyboard.press("Control+O");
     await expect(page.locator(".tab-item")).toHaveCount(2);
     await expect(page.locator(".tab-item.active .tab-name")).toHaveText("theme-2.md");
-    // 撑宽标签区制造溢出，左右滚动箭头与「全部标签」按钮才会出现。
-    await page.addStyleTag({ content: ".tabstrip-items { min-width: 1600px; }" });
+    // 「全部标签」按钮常驻 Tab 栏最左侧，无需制造标签溢出。
     await expect(page.getByRole("button", { name: "全部标签" })).toBeVisible();
 
     // Escape must not reach an already-open search panel while confirmation is pending.

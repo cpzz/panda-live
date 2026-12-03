@@ -543,31 +543,53 @@ button {
   flex: 0 0 auto;
 }
 
-/* 标签左右滚动箭头：仅在列表溢出时出现。 */
-.tab-scroll {
+/* 标签左右滚动按钮：成组工具控件，仅在列表溢出时出现。 */
+.tab-scroll-group {
   flex: 0 0 auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin-left: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.tab-scroll {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
+  width: 24px;
+  height: 100%;
+  padding: 0;
   border: 0;
-  border-left: 1px solid var(--border);
-  background: var(--tab-bg);
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
 
+.tab-scroll + .tab-scroll {
+  border-left: 1px solid var(--border);
+}
+
+/* Keep the scroll control visually detached from the following mode divider. */
+.tab-scroll-group + .tabstrip-divider {
+  margin-left: 8px;
+}
+
 .tab-scroll:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: default;
 }
 
 .tab-scroll:hover:not(:disabled) {
-  background: var(--surface);
+  background: var(--surface-hover);
   color: var(--fg);
 }
 
-/* 标签栏右侧操作组：滚动箭头、全部标签与模式控件。 */
+/* 标签栏右侧操作组：滚动箭头与模式控件。 */
 .tabstrip-actions {
   display: flex;
   align-items: stretch;
@@ -730,23 +752,28 @@ button {
   font-size: 12px;
 }
 
-/* 标签溢出时的下拉入口与标签列表 */
+/* "All tabs" is a standalone tool control: a compact chip plus whitespace keeps it distinct from the tab list. */
 .tab-overflow-button {
   flex: 0 0 auto;
-  align-self: stretch;
-  padding: 0 12px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  background: var(--tab-bg);
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  margin: 0 6px 0 4px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-muted);
   color: var(--muted);
-  font-size: 11.5px;
-  white-space: nowrap;
   cursor: pointer;
 }
 
 .tab-overflow-button:hover,
 .tab-overflow-button[aria-expanded="true"] {
-  background: var(--surface);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
   color: var(--fg);
 }
 
@@ -909,7 +936,7 @@ button {
   flex-direction: column;
 }
 
-/* 原模式条整组移入 Tab 栏「全部标签」之后：工具区可横向滚动，避免挤压标签区。 */
+/* 原模式条整组移入 Tab 栏右侧操作区：工具区可横向滚动，避免挤压标签区。 */
 .tabstrip-divider {
   flex: 0 0 auto;
   align-self: stretch;

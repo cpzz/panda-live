@@ -26,8 +26,7 @@ async function launchWithDocs(tempDir: string, userDataDir: string) {
   await page.locator(".app").waitFor();
   await page.keyboard.press("Control+O");
   await expect(page.locator(".tabstrip-items .tab")).toHaveCount(3, { timeout: 30_000 });
-  // 撑宽标签区制造溢出，左右滚动箭头与「全部标签」按钮才会出现。
-  await page.addStyleTag({ content: ".tabstrip-items { min-width: 1600px; }" });
+  // 「全部标签」按钮常驻 Tab 栏最左侧，无需制造标签溢出。
   await expect(page.getByRole("button", { name: "全部标签" })).toBeVisible();
   return { app, page };
 }

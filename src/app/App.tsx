@@ -1565,7 +1565,7 @@ export function App() {
     left: false,
     right: false,
   });
-  const [tabMenu, setTabMenu] = useState<{ top: number; right: number } | null>(null);
+  const [tabMenu, setTabMenu] = useState<{ top: number; left: number } | null>(null);
   /** 标签右键菜单：固定/取消固定单个标签。 */
   const [tabContextMenu, setTabContextMenu] = useState<{ top: number; left: number; docId: string } | null>(
     null,
@@ -1586,6 +1586,7 @@ export function App() {
   splitRatioRef.current = splitRatio;
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const tabItemsRef = useRef<HTMLDivElement>(null);
+  const tabActionsRef = useRef<HTMLDivElement>(null);
   const tabMenuButtonRef = useRef<HTMLButtonElement>(null);
   const exportWrapRef = useRef<HTMLDivElement>(null);
   const problemsState = useSyncExternalStore(problemStore.subscribe, problemStore.getState);
@@ -1671,7 +1672,7 @@ export function App() {
   const activeFormat = active?.format ?? "";
   const activeId = active?.id ?? "";
   // 模式控件：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
-  // 整组位于 Tab 栏「全部标签」之后；git 模式下左侧显示 Git 工具，右侧显示模式按钮 + git 按钮。见 §21.15。
+  // 整组位于 Tab 栏右侧操作区；git 模式下左侧显示 Git 工具，右侧显示模式按钮 + git 按钮。见 §21.15。
   const modeBarVisible = Boolean(active) && !activeIsBinary;
   const modeBarModes: EditorMode[] =
     active?.format === "markdown"
@@ -1687,7 +1688,7 @@ export function App() {
   const showExportButton =
     modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
 
-  // 原编辑区顶部模式条整条移入 Tab 栏「全部标签」之后：块级工具栏/Git 工具经 portal 挂载，
+  // 原编辑区顶部模式条整条移入 Tab 栏右侧操作区：块级工具栏/Git 工具经 portal 挂载，
   // 显示模式按钮与导出按钮随当前格式显示。二进制文件不渲染整组控件。
   const modeControls = modeBarVisible ? (
     <>
@@ -2457,26 +2458,37 @@ export function App() {
     setExportMenuOpen(false);
   }, [state.activeId, state.mode]);
 
-  // 标签超出滚动区宽度时显示「全部标签」与左右滚动按钮。见 doc/design.md §15.1。
-  useEffect(() => {
+  // 标签超出滚动区宽度时显示左右滚动按钮；「全部标签」始终固定在 Tab 栏最左侧。见 doc/design.md §15.1。
+  useLayoutEffect(() => {
     const host = tabScrollRef.current;
     const items = tabItemsRef.current;
+    const actions = tabActionsRef.current;
     if (!host || !items) return;
-    const update = (): void => {
-      setTabsOverflow(items.scrollWidth > host.clientWidth);
-      setCanScrollTabs({
-        left: host.scrollLeft > 1,
-        right: host.scrollLeft < host.scrollWidth - host.clientWidth - 1,
+    let frame = 0;
+    const measure = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!host.isConnected) return;
+        const overflow = Math.max(host.scrollWidth, items.scrollWidth) > host.clientWidth + 1;
+        setTabsOverflow(overflow);
+        setCanScrollTabs({
+          left: host.scrollLeft > 1,
+          right: overflow && host.scrollLeft < host.scrollWidth - host.clientWidth - 1,
+        });
       });
     };
-    update();
-    const observer = new ResizeObserver(update);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(host);
     observer.observe(items);
-    host.addEventListener("scroll", update, { passive: true });
+    if (actions) observer.observe(actions);
+    host.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      host.removeEventListener("scroll", update);
+      host.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
     };
   }, [state.documents.length]);
 
@@ -2902,7 +2914,26 @@ export function App() {
             </div>
           )}
           <div className="tabstrip">
-            <div className="tabstrip-scroll" ref={tabScrollRef}>
+            {/* Standalone tool button; spacing and surface isolate it from the tab list. */}
+            <button
+              ref={tabMenuButtonRef}
+              type="button"
+              className="tab-overflow-button"
+              aria-label={t("全部标签")}
+              title={t("全部标签")}
+              aria-expanded={tabMenu !== null}
+              onClick={(event) => {
+                if (tabMenu) {
+                  setTabMenu(null);
+                  return;
+                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                setTabMenu({ top: rect.bottom + 2, left: rect.left });
+              }}
+            >
+              <Icon name="list" size={14} />
+            </button>
+            <div className="tabstrip-scroll" ref={tabScrollRef} data-overflow={tabsOverflow ? "true" : "false"}>
               <div
                 className="tabstrip-items"
                 role="tablist"
@@ -3007,9 +3038,9 @@ export function App() {
                 <span className="tabstrip-empty">{t("未打开文档")}</span>
               )}
             </div>
-            <div className="tabstrip-actions">
+            <div className="tabstrip-actions" ref={tabActionsRef}>
               {tabsOverflow && (
-                <>
+                <div className="tab-scroll-group" role="group" aria-label={t("标签滚动")}>
                   <button
                     type="button"
                     className="tab-scroll"
@@ -3030,25 +3061,7 @@ export function App() {
                   >
                     <Icon name="chevron-right" size={14} />
                   </button>
-                  <button
-                    ref={tabMenuButtonRef}
-                    type="button"
-                    className="tab-overflow-button"
-                    aria-label={t("全部标签")}
-                    title={t("全部标签")}
-                    aria-expanded={tabMenu !== null}
-                    onClick={(event) => {
-                      if (tabMenu) {
-                        setTabMenu(null);
-                        return;
-                      }
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      setTabMenu({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
-                    }}
-                  >
-                    <Icon name="list" size={14} />
-                  </button>
-                </>
+                </div>
               )}
               {modeControls && (
                 <>
@@ -3066,7 +3079,7 @@ export function App() {
             className="tab-menu"
             role="menu"
             aria-label={t("全部标签")}
-            style={{ top: tabMenu.top, right: tabMenu.right }}
+            style={{ top: tabMenu.top, left: tabMenu.left }}
           >
             {state.documents.map((doc) => (
               <div
