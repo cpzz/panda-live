@@ -27,4 +27,11 @@ describe("fileIconForPath", () => {
   it("parses the file name instead of a dotted parent directory", () => {
     expect(fileIconForPath("project.v1/README")).toBe("file");
   });
+
+  it("uses an already detected format for extensionless documents", () => {
+    expect(fileIconForPath("runner", "python")).toBe("file-code");
+    expect(fileIconForPath("runner", "shell")).toBe("file-terminal");
+    expect(fileIconForPath("runner", "json")).toBe("file-json");
+    expect(fileIconForPath("runner", "text")).toBe("file-text");
+  });
 });

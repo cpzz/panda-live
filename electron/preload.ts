@@ -24,6 +24,7 @@ const api: PandaApi = {
   },
   fs: {
     readText: (request) => invoke("fs:readText", request),
+    readHead: (request) => invoke("fs:readHead", request),
     writeText: (request) => invoke("fs:writeText", request),
     readBase64: (request) => invoke("fs:readBase64", request),
     saveImage: (request) => invoke("fs:saveImage", request),

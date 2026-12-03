@@ -69,6 +69,17 @@ export interface ReadTextResult {
   readOnly: boolean;
 }
 
+/** Read a bounded prefix for content-based format detection (for example a shebang). */
+export interface ReadHeadRequest {
+  path: string;
+  maxBytes?: number;
+}
+
+export interface ReadHeadResult {
+  content: string;
+  size: number;
+}
+
 export interface WriteTextRequest {
   path: string;
   content: string;
@@ -364,6 +375,10 @@ export const ipcRequestSchemas = {
     filters: z.array(FileFilterSchema).optional(),
   }),
   "fs:readText": z.object({ path: z.string().min(1) }),
+  "fs:readHead": z.object({
+    path: z.string().min(1),
+    maxBytes: z.number().int().positive().max(4096).optional(),
+  }),
   "fs:writeText": z.object({
     path: z.string().min(1),
     content: z.string(),
@@ -543,6 +558,7 @@ export interface IpcResponseMap {
   "dialog:openDirectory": FileRef | null;
   "dialog:saveAs": FileRef | null;
   "fs:readText": ReadTextResult;
+  "fs:readHead": ReadHeadResult;
   "fs:writeText": WriteTextResult;
   "fs:readBase64": ReadBase64Result;
   "fs:saveImage": SaveImageResult;
@@ -623,6 +639,7 @@ export interface PandaApi {
   };
   fs: {
     readText(request: ReadTextRequest): Promise<ReadTextResult>;
+    readHead(request: ReadHeadRequest): Promise<ReadHeadResult>;
     writeText(request: WriteTextRequest): Promise<WriteTextResult>;
     readBase64(request: ReadBase64Request): Promise<ReadBase64Result>;
     /** 把粘贴/拖入的图片写入文档目录 assets/，返回相对路径。 */

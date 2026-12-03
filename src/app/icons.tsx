@@ -642,12 +642,15 @@ const AUDIO_FILE_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;
 const VIDEO_FILE_EXT = /\.(mp4|webm|mov|avi|mkv|m4v|ogv)$/i;
 const ARCHIVE_FILE_EXT = /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|zst)$/i;
 
-/** 按文件扩展名挑选标签页/文件树使用的文档图标。 */
-export function fileIconForPath(filePath: string | null | undefined): IconName {
+/** 按文件扩展名或已识别的文档格式挑选标签页/文件树使用的图标。 */
+export function fileIconForPath(
+  filePath: string | null | undefined,
+  documentFormat?: string | null,
+): IconName {
   if (!filePath) return "file";
   // 目录名可能带点；只按文件名解析，避免把目录后缀误判为文件类型。
   const name = filePath.split(/[\\/]/).pop() ?? filePath;
-  const format = builtinFormatFor(name);
+  const format = (documentFormat as BuiltinDocumentFormat | undefined) ?? builtinFormatFor(name);
   if (format) {
     const icon = FORMAT_ICONS[format];
     if (icon) return icon;

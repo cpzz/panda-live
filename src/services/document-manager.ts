@@ -14,6 +14,7 @@ import type {
 } from "../shared/ipc";
 import { detectFormatEntry, formatHasPreview } from "../extensions/registry";
 import { isBinaryFormat } from "../formats/registry";
+import { formatForShebang, SHEBANG_HEAD_BYTES } from "../formats/shebang";
 import { parseMarkdown } from "../formats/markdown/parse";
 import { DEFAULT_SETTINGS, type SaveEol } from "../shared/settings";
 import { decideOpenPolicy, preferSourceByBlocks } from "./open-policy";
@@ -852,6 +853,23 @@ export class DocumentManager {
 
   // ---------- 内部实现 ----------
 
+  /** Resolve the format from the file name, falling back to a shebang for extensionless files. */
+  private async detectFormatForRef(ref: FileRef): Promise<string> {
+    const detected = detectFormatEntry(ref.name);
+    if (detected) return detected.id;
+    // A real extension that the registry does not know is outside the shebang scope.
+    if (ref.name.lastIndexOf(".") > 0) return "text";
+    try {
+      const head = await window.panda.fs.readHead({
+        path: ref.path,
+        maxBytes: SHEBANG_HEAD_BYTES,
+      });
+      return formatForShebang(head.content) ?? "text";
+    } catch {
+      return "text";
+    }
+  }
+
   private async openRef(
     ref: FileRef,
     options: { silentRecent?: boolean; silentErrors?: boolean } = {},
@@ -896,13 +914,13 @@ export class DocumentManager {
         return;
       }
       // PDF/图片/Office 是二进制文档：不读文本，只读元数据并以只读预览打开。
-      const formatId = detectFormatEntry(ref.name)?.id ?? "text";
+      const formatId = await this.detectFormatForRef(ref);
       const isBinary = isBinaryFormat(formatId);
       const data = isBinary ? null : await window.panda.fs.readText({ path: ref.path });
       const watchId = await this.watchFile(ref.path);
       let forceSource = policy.preferSource;
       let blockLimit = false;
-      if (data && !forceSource && detectFormatEntry(ref.name)?.id === "markdown") {
+      if (data && !forceSource && formatId === "markdown") {
         try {
           const blocks = parseMarkdown(data.content).doc.content?.length ?? 0;
           blockLimit = preferSourceByBlocks(blocks);

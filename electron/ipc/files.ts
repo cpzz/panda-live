@@ -217,6 +217,8 @@ export function registerFileHandlers({ files, getWindow }: FileHandlerOptions): 
 
   handle("fs:readText", async (request) => files.readText(request.path));
 
+  handle("fs:readHead", async (request) => files.readHead(request.path, request.maxBytes));
+
   handle("fs:writeText", async (request) => files.writeText(request));
 
   handle("fs:readBase64", async (request) => files.readBase64(request.path));

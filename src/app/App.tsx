@@ -3163,7 +3163,7 @@ export function App() {
                           manager.togglePinDocument(doc.id);
                         }}
                       >
-                        <Icon name={fileIconForPath(doc.path)} size={13} className="tab-icon tab-file-icon" />
+                        <Icon name={fileIconForPath(doc.path, doc.format)} size={13} className="tab-icon tab-file-icon" />
                         <Icon
                           name={doc.pinned ? "unlock" : "lock"}
                           size={12}
@@ -3253,7 +3253,7 @@ export function App() {
                     setTabMenu(null);
                   }}
                 >
-                  <Icon name={fileIconForPath(doc.path)} size={13} className="tab-menu-icon" />
+                  <Icon name={fileIconForPath(doc.path, doc.format)} size={13} className="tab-menu-icon" />
                   {doc.pinned && <Icon name="pin" size={11} className="tab-menu-pin" />}
                   {doc.dirty && <span className="tab-dot" aria-label={t("未保存")} />}
                   <span className="tab-menu-name">{doc.name}</span>

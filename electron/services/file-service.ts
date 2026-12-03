@@ -7,6 +7,7 @@ import type {
   DirEntry,
   FileRef,
   ReadBase64Result,
+  ReadHeadResult,
   ReadTextResult,
   WriteTextRequest,
   WriteTextResult,
@@ -207,6 +208,28 @@ export class FileService {
       const bytes = await fs.readFile(target);
       const mime = BINARY_MIME[path.extname(target).toLowerCase()] ?? "application/octet-stream";
       return { data: bytes.toString("base64"), mime, size: bytes.byteLength };
+    } catch (error) {
+      throw mapIoError(error, target);
+    }
+  }
+
+  /** Read a bounded prefix for content-based format detection. */
+  async readHead(filePath: string, maxBytes = 512): Promise<ReadHeadResult> {
+    const target = await this.resolveAllowed(filePath);
+    const limit = Math.min(Math.max(Math.floor(maxBytes), 1), 4096);
+    try {
+      const stats = await fs.stat(target);
+      if (!stats.isFile()) {
+        throw new PandaError("E_FILE_NOT_FOUND", t("不是文件：{0}", target));
+      }
+      const handle = await fs.open(target, "r");
+      try {
+        const buffer = Buffer.alloc(limit);
+        const { bytesRead } = await handle.read(buffer, 0, limit, 0);
+        return { content: buffer.subarray(0, bytesRead).toString("utf8"), size: bytesRead };
+      } finally {
+        await handle.close();
+      }
     } catch (error) {
       throw mapIoError(error, target);
     }
