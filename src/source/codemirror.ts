@@ -1064,6 +1064,36 @@ export class SourceEditor {
   }
 
   /**
+   * 视口中心所在的源码行号（1 基），用于分栏时把源码位置映射到预览块。
+   * posAtCoords 使用视口坐标；视口未布局时返回 1。
+   */
+  getViewportCenterLine(): number {
+    const scroller = this.view.scrollDOM;
+    if (scroller.clientHeight <= 0) return 1;
+    const rect = scroller.getBoundingClientRect();
+    const pos = this.view.posAtCoords({
+      x: rect.left + Math.min(4, Math.max(1, rect.width / 2)),
+      y: rect.top + rect.height / 2,
+    });
+    if (pos == null) return 1;
+    return this.view.state.doc.lineAt(pos).number;
+  }
+
+  /**
+   * 只把源码滚到指定行的 1/3 高度处，不改光标、不抢焦点。
+   * 预览 → 源码的行号锚点同步使用；与 setCursorAtRatio 的跳转语义区分开。
+   */
+  revealLineAtRatio(line: number, ratio = 1 / 3): void {
+    const state = this.view.state;
+    const lineInfo = state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
+    const viewportHeight = this.view.scrollDOM.clientHeight;
+    const yMargin = viewportHeight > 0 ? ratioMargin(viewportHeight, ratio) : 0;
+    this.view.dispatch({
+      effects: EditorView.scrollIntoView(lineInfo.from, { y: "start", yMargin }),
+    });
+  }
+
+  /**
    * 按行/列定位光标，并把目标行放到视口约 1/3 高度处，
    * 为跳转后的上文阅读留出空间（大纲/逐处改动跳转使用）。
    *

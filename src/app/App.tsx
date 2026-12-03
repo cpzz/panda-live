@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 import type { EditorState } from "@codemirror/state";
 import { renderMarkdownToHtml } from "../formats/markdown/preview";
 import { parseMarkdown } from "../formats/markdown/parse";
@@ -56,7 +56,15 @@ import { diffLineMarkers, describeHunk, useDocumentDiff } from "./useDocumentDif
 import { hunkAnchorLine, type DiffHunk } from "../diff/compute";
 import type { PreviewDiffModel } from "../diff/preview";
 import { DEFAULT_DOC_DIFF, type DiffViewMode, type DocDiffState } from "../shared/diff";
-import { scrollElementToRatio } from "../shared/scroll";
+import {
+  elementScrollRatio,
+  nearestAnchorForLine,
+  nearestAnchorForViewport,
+  ratioScrollTop,
+  scrollElementToRatio,
+  scrollTopForRatio,
+  type LineAnchorGeometry,
+} from "../shared/scroll";
 import { Icon, PandaMark, fileIconForPath, type IconName } from "./icons";
 import { OutlinePanel } from "./OutlinePanel";
 import { PdfPreview, PdfDocumentPreview } from "./PdfPreview";
@@ -167,6 +175,7 @@ function SourcePane({
   onChange,
   onSelection,
   onFolds,
+  editorApiRef,
 }: {
   document: DocumentState;
   mode: EditorMode;
@@ -180,6 +189,8 @@ function SourcePane({
   onChange(content: string): void;
   onSelection(info: SelectionInfo): void;
   onFolds(lines: number[]): void;
+  /** 供 App 的分栏行号锚点读取视口行、反向只滚动源码。 */
+  editorApiRef?: MutableRefObject<SourceEditor | null>;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<SourceEditor | null>(null);
@@ -221,6 +232,7 @@ function SourcePane({
     return () => {
       editorRef.current?.destroy();
       editorRef.current = null;
+      if (editorApiRef) editorApiRef.current = null;
     };
   }, []);
 
@@ -299,6 +311,7 @@ function SourcePane({
         onFolds: (lines) => callbacksRef.current.onFolds(lines),
       });
       editorRef.current = editor;
+      if (editorApiRef) editorApiRef.current = editor;
       if (cursorRef.current) editor.setCursor(cursorRef.current);
       applySavedFolds();
     } else {
@@ -1223,8 +1236,6 @@ function PreviewPane({
   const searchHostRef = useRef<HTMLDivElement>(null);
   const requestFind = useCallback(() => onRequestSearch?.("find"), [onRequestSearch]);
   const supported = document.format === "markdown";
-  const annotate = diff !== null;
-
   // tab 切换恢复预览滚动位置：从 previewScrollMem 恢复；新文件没有记忆，从 0 开始。
   // 只在 document.id / enabled 变化时触发，不跟随 html（html 变化时 DOM 节点可能已替换，
   // 强行设旧 scrollTop 会跳错位置；让浏览器自己滚动更安全）。
@@ -1246,7 +1257,7 @@ function PreviewPane({
     if (!supported || !enabled) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      renderMarkdownToHtml(document.content, { annotateSource: annotate })
+      renderMarkdownToHtml(document.content, { annotateSource: true })
         .then((result) => {
           if (cancelled) return;
           setHtml(result);
@@ -1261,7 +1272,7 @@ function PreviewPane({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [document.content, supported, enabled, annotate, mathKey]);
+  }, [document.content, supported, enabled, mathKey]);
 
   const entry = getFormatEntry(document.format);
   if (entry?.extensionId) {
@@ -1580,6 +1591,9 @@ export function App() {
   const [splitRatio, setSplitRatio] = useState(50);
   const appRef = useRef<HTMLDivElement>(null);
   const workspacePaneRef = useRef<HTMLElement>(null);
+  const sourcePaneRef = useRef<HTMLElement>(null);
+  const sourceEditorRef = useRef<SourceEditor | null>(null);
+  const previewPaneRef = useRef<HTMLElement>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
   const splitRatioRef = useRef(splitRatio);
@@ -2661,6 +2675,100 @@ export function App() {
     element.style.setProperty("--split-ratio", `${splitRatio}%`);
   }, [splitRatio, state.mode, state.activeId]);
 
+  // 分栏滚动联动只覆盖 Markdown：预览块带 data-src-line 块级锚点，源码视口中心行据此
+  // 与预览块双向精确对应；无可标注块时（如空文档）退回比例同步。只同步纵向。
+  // 其他格式暂不参与联动。syncing 记录程序化滚动的来源，避免另一侧 scroll 事件回写。
+  useEffect(() => {
+    if (state.mode !== "split" || active?.format !== "markdown") return;
+    const source = sourcePaneRef.current?.querySelector<HTMLElement>(".cm-scroller");
+    const preview = previewPaneRef.current?.querySelector<HTMLElement>(".preview-pane");
+    if (!source || !preview) return;
+    let syncing: HTMLElement | null = null;
+    let release = 0;
+
+    const releaseSync = (from: HTMLElement): void => {
+      syncing = from;
+      window.cancelAnimationFrame(release);
+      release = window.requestAnimationFrame(() => {
+        syncing = null;
+      });
+    };
+
+    // 每次读取实时 DOM：预览 HTML 异步渲染且代码块增强会替换节点，不能缓存元素引用。
+    const readAnchors = (): { elements: HTMLElement[]; anchors: LineAnchorGeometry[] } => {
+      const elements = [...preview.querySelectorAll<HTMLElement>("[data-src-line]")];
+      const hostRect = preview.getBoundingClientRect();
+      const scrollTop = preview.scrollTop;
+      const anchors = elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        const start = Number(element.dataset.srcLine);
+        const end = Number(element.dataset.srcEndLine ?? element.dataset.srcLine);
+        return {
+          start: Number.isFinite(start) ? start : 1,
+          end: Number.isFinite(end) ? end : start,
+          top: rect.top - hostRect.top + scrollTop,
+          bottom: rect.bottom - hostRect.top + scrollTop,
+        };
+      });
+      return { elements, anchors };
+    };
+
+    const ratioSync = (from: HTMLElement, to: HTMLElement): void => {
+      const ratio = elementScrollRatio(from);
+      if (ratio === null) return;
+      const top = scrollTopForRatio(to, ratio);
+      if (Math.abs(to.scrollTop - top) < 1) return;
+      releaseSync(from);
+      to.scrollTop = top;
+    };
+
+    const apply = (from: HTMLElement, to: HTMLElement): void => {
+      if (syncing !== null && syncing !== from) return;
+      const { elements, anchors } = readAnchors();
+      if (anchors.length === 0) {
+        ratioSync(from, to);
+        return;
+      }
+      if (from === source) {
+        // 源码视口中心行 → 最近的预览块，把该块放到视口 1/3 处。
+        const line = sourceEditorRef.current?.getViewportCenterLine();
+        if (!line) return;
+        const index = nearestAnchorForLine(anchors, line);
+        if (index === null) return;
+        const target = elements[index];
+        if (!target) return;
+        const rect = target.getBoundingClientRect();
+        const hostRect = preview.getBoundingClientRect();
+        const top = ratioScrollTop(
+          preview.scrollTop,
+          rect.top - hostRect.top,
+          preview.clientHeight,
+        );
+        if (Math.abs(preview.scrollTop - top) < 1) return;
+        releaseSync(from);
+        preview.scrollTop = top;
+        return;
+      }
+      // 预览视口中心块 → 源码行，只滚动源码，不改光标。
+      const center = preview.scrollTop + preview.clientHeight / 2;
+      const index = nearestAnchorForViewport(anchors, center);
+      const anchor = index === null ? undefined : anchors[index];
+      if (!anchor?.start) return;
+      releaseSync(from);
+      sourceEditorRef.current?.revealLineAtRatio(anchor.start);
+    };
+
+    const onSource = (): void => apply(source, preview);
+    const onPreview = (): void => apply(preview, source);
+    source.addEventListener("scroll", onSource, { passive: true });
+    preview.addEventListener("scroll", onPreview, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(release);
+      source.removeEventListener("scroll", onSource);
+      preview.removeEventListener("scroll", onPreview);
+    };
+  }, [state.mode, state.activeId, active?.format]);
+
   /** 拖拽侧栏分隔条调整宽度，并记住用户选择。 */
   const beginSidebarResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;
@@ -3357,6 +3465,7 @@ export function App() {
               />
             </section>
             <section
+              ref={sourcePaneRef}
               className="pane source-pane"
               hidden={
                 activeIsBinary ||
@@ -3383,6 +3492,7 @@ export function App() {
                   manager.updateCursor(active.id, info);
                 }}
                 onFolds={(lines) => manager.updateFolds(active.id, lines)}
+                editorApiRef={sourceEditorRef}
               />
             </section>
             {state.mode === "split" && !activeIsBinary && (
@@ -3395,6 +3505,7 @@ export function App() {
               />
             )}
             <section
+              ref={previewPaneRef}
               className="pane"
               hidden={
                 activeIsBinary ||

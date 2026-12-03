@@ -49,3 +49,73 @@ export function ratioScrollTop(
 export function ratioMargin(height: number, ratio = 1 / 3): number {
   return Math.min(Math.max(0, height * ratio), Math.max(0, height - 1));
 }
+
+/** 当前滚动位置在可滚动范围中的比例；内容未溢出时返回 null。 */
+export function elementScrollRatio(element: HTMLElement): number | null {
+  const max = element.scrollHeight - element.clientHeight;
+  if (max <= 0) return null;
+  return Math.min(1, Math.max(0, element.scrollTop / max));
+}
+
+/** 把比例换算为目标元素的 scrollTop，并钳到其可滚动范围。 */
+export function scrollTopForRatio(element: HTMLElement, ratio: number): number {
+  const max = Math.max(0, element.scrollHeight - element.clientHeight);
+  const safeRatio = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
+  return Math.min(max, Math.max(0, safeRatio * max));
+}
+
+/**
+ * 预览块与源码行的对应几何信息。top/bottom 相对滚动内容顶部（已含 scrollTop）。
+ * data-src-line / data-src-end-line 提供 start/end，getBoundingClientRect 提供像素位置。
+ */
+export interface LineAnchorGeometry {
+  start: number;
+  end: number;
+  top: number;
+  bottom: number;
+}
+
+function lineDistance(line: number, start: number, end: number): number {
+  if (line < start) return start - line;
+  if (line > end) return line - end;
+  return 0;
+}
+
+/** 返回块级范围与源码行号最接近的锚点下标；没有锚点时返回 null。 */
+export function nearestAnchorForLine(
+  anchors: readonly LineAnchorGeometry[],
+  line: number,
+): number | null {
+  let best: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < anchors.length; index += 1) {
+    const anchor = anchors[index];
+    if (!anchor) continue;
+    const distance = lineDistance(line, anchor.start, anchor.end);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+      if (distance === 0) break;
+    }
+  }
+  return best;
+}
+
+/** 返回纵向中心最接近给定内容坐标的锚点下标；用于预览视口中心反查源码行。 */
+export function nearestAnchorForViewport(
+  anchors: readonly LineAnchorGeometry[],
+  center: number,
+): number | null {
+  let best: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < anchors.length; index += 1) {
+    const anchor = anchors[index];
+    if (!anchor) continue;
+    const distance = Math.abs((anchor.top + anchor.bottom) / 2 - center);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
