@@ -956,18 +956,6 @@ button {
   padding: 0 4px;
 }
 
-.tabstrip-modes .mode-bar-git {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 38vw;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tabstrip-modes .mode-bar-git::-webkit-scrollbar {
-  display: none;
-}
-
 .mode-bar-divider {
   flex: 0 0 auto;
   align-self: stretch;
@@ -1152,13 +1140,18 @@ button {
   background: var(--surface);
 }
 
-/* git 模式下模式条左侧的 Git 工具区：内容左对齐，右侧模式按钮由 margin-left:auto 推到最右。 */
-.mode-bar-git {
-  flex: 1 1 auto;
+/* Git 差异工具栏：独占一整行，左对齐，与 WYSIWYG 工具栏位置一致。 */
+.git-toolbar {
+  position: relative;
+  z-index: 13;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 /* Git 工具区内的视图按钮组（对比 / 预览对比）。见 §21.15。 */

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { computeLineDiff, normalizeDiffText, normalizeFormatText } from "../diff/compute";
 import type { PreviewDiffModel } from "../diff/preview";
 import { renderMarkdownToHtml } from "../formats/markdown/preview";
@@ -31,8 +30,6 @@ interface GitPaneProps {
   diff: DocDiffState;
   /** Git 写操作成功后的重算信号。 */
   refreshKey: number;
-  /** git 模式下模式条左侧工具区的容器；工具通过 portal 渲染到这里。 */
-  toolbarHost: HTMLElement | null;
   onDiffChange(patch: Partial<DocDiffState>): void;
   /** 打开本地文件的回调（Markdown 预览中的链接点击）。 */
   onOpenLocalFile?: (path: string) => void;
@@ -58,7 +55,7 @@ function formatHistoryDate(iso: string): string {
 
 /**
  * Git 差异面板：内容区只读显示差异；工具栏（对比方式、粒度、忽略参数、改动计数与跳转、
- * 对比/预览对比）通过 portal 渲染到模式条左侧，与「显示模式」按钮同栏。
+ * 对比/预览对比）在面板顶部独占一整行。
  * 只读，不渲染图表与代码高亮（预览对比中围栏块按纯文本显示）。
  * 见 doc/design.md §21.15、§22.9。
  */
@@ -67,7 +64,6 @@ export function GitPane({
   active,
   diff,
   refreshKey,
-  toolbarHost,
   onDiffChange,
   onOpenLocalFile,
 }: GitPaneProps) {
@@ -591,7 +587,7 @@ export function GitPane({
     setChipOpen(false);
   };
 
-  // 工具栏渲染到模式条左侧（portal），与右侧「显示模式」按钮同栏。
+  // 工具栏渲染在差异面板顶部，独占一整行。
   const toolbar = (
     <>
       <div className="git-chip-wrap" ref={chipWrapRef}>
@@ -879,9 +875,8 @@ export function GitPane({
   );
 
   return (
-    <>
-      {toolbarHost && createPortal(toolbar, toolbarHost)}
-      <div className="git-diff-pane">
+    <div className="git-diff-pane">
+      <div className="git-toolbar">{toolbar}</div>
 
       {status === "error" && (
         <div className="banner banner-warning" role="alert">
@@ -956,7 +951,6 @@ export function GitPane({
           />
         )}
       </div>
-      </div>
-    </>
+    </div>
   );
 }

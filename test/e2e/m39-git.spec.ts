@@ -93,6 +93,10 @@ test("M39：源代码管理变更、提交与分支", async () => {
     await changeRow.locator(".git-change-path").click();
     await expect(page.locator(".git-diff-pane")).toBeVisible({ timeout: 20_000 });
 
+    // Git 工具栏在差异面板顶部独占一行，不再挂到 Tab 栏。
+    await expect(page.locator(".git-diff-pane > .git-toolbar")).toBeVisible();
+    await expect(page.locator(".tabstrip-modes .mode-bar-git")).toHaveCount(0);
+
     // 改动计数可展开位置列表，点击条目直接跳转。
     const countButton = page.locator(".git-diff-count-button");
     await expect(countButton).toBeVisible();

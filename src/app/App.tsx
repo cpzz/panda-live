@@ -1549,8 +1549,6 @@ export function App() {
   }, [workspaces]);
   const [compileSignal, setCompileSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** git 模式下模式条左侧的 Git 工具区挂载点；GitPane 通过 portal 渲染到这里。 */
-  const [gitToolbarHost, setGitToolbarHost] = useState<HTMLDivElement | null>(null);
   /** 进入 Git 差异前的模式，用于工具栏按钮切回。 */
   const modeBeforeGitRef = useRef<EditorMode>("source");
   // 「放大查看」对话框：承载内嵌图表块的放大视图；svg 已由图表服务消毒。
@@ -1699,11 +1697,9 @@ export function App() {
   const showExportButton =
     modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
 
-  // Tab 栏右侧保留模式/导出/git 入口；Git 工具经 portal 挂载。
-  // WYSIWYG 块级工具栏由编辑器直接渲染在显示区顶部，不再占用 Tab 栏。
+  // Tab 栏右侧保留模式/导出/git 入口；Git 与 WYSIWYG 工具栏均在显示区顶部独占一行，不占用 Tab 栏。
   const modeControls = modeBarVisible ? (
     <>
-      {state.mode === "git" && <div className="mode-bar-git" ref={setGitToolbarHost} />}
       <div className="mode-bar-modes" role="group" aria-label={t("视图模式")}>
         {modeBarModes.map((mode) => (
           <button
@@ -3589,7 +3585,6 @@ export function App() {
                 active={state.mode === "git" && !activeIsBinary}
                 diff={activeDiff ?? DEFAULT_DOC_DIFF}
                 refreshKey={diffRefresh}
-                toolbarHost={state.mode === "git" ? gitToolbarHost : null}
                 onDiffChange={(patch) => updateDiffOption(active.id, patch)}
                 onOpenLocalFile={(path) => void manager.openPath(path)}
               />
