@@ -1683,7 +1683,7 @@ export function App() {
   const activeFormat = active?.format ?? "";
   const activeId = active?.id ?? "";
   // 模式控件：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
-  // Tab 栏右侧保留模式/导出/git 入口；git 模式下左侧显示 Git 工具。见 §21.15。
+  // Tab 栏右侧保留模式/导出/git 入口；Git 工具栏由 GitPane 在显示区顶部独立渲染。见 §21.15。
   const modeBarVisible = Boolean(active) && !activeIsBinary;
   const modeBarModes: EditorMode[] =
     active?.format === "markdown"

@@ -936,7 +936,7 @@ button {
   flex-direction: column;
 }
 
-/* Tab 栏右侧只保留模式/导出/git 入口；Git 工具区可横向滚动，避免挤压标签区。 */
+/* Tab 栏右侧只保留模式/导出/git 入口；Git 工具栏已移至 GitPane 顶部独占一行。 */
 .tabstrip-divider {
   flex: 0 0 auto;
   align-self: stretch;
@@ -1154,7 +1154,7 @@ button {
   background: var(--surface);
 }
 
-/* Git 工具区内的视图按钮组（对比 / 预览对比）。见 §21.15。 */
+/* Git 差异工具栏内的视图按钮组（对比 / 预览对比）。见 §21.15。 */
 .git-diff-views {
   display: inline-flex;
   align-items: center;
@@ -1307,7 +1307,7 @@ button {
   gap: 4px;
 }
 
-/* 改动计数可点击展开位置列表；弹层挂在模式条下方。 */
+/* 改动计数可点击展开位置列表；弹层挂在 Git 工具栏的改动计数按钮下方。 */
 .git-diff-nav-wrap {
   position: relative;
 }
@@ -1327,7 +1327,7 @@ button {
   background: var(--surface-hover);
 }
 
-/* 覆盖 .diff-list 默认向上弹出，改为在模式条下方展示。 */
+/* 覆盖 .diff-list 默认向上弹出，改为在 Git 工具栏下方（改动计数按钮下方）展示。 */
 .diff-list.git-diff-list {
   top: calc(100% + 6px);
   bottom: auto;
