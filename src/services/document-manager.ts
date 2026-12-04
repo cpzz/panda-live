@@ -17,6 +17,7 @@ import { isBinaryFormat } from "../formats/registry";
 import { formatForShebang, SHEBANG_HEAD_BYTES } from "../formats/shebang";
 import { parseMarkdown } from "../formats/markdown/parse";
 import { DEFAULT_SETTINGS, type SaveEol } from "../shared/settings";
+import { IS_LITE, isFormatAllowed } from "../shared/product";
 import { decideOpenPolicy, preferSourceByBlocks } from "./open-policy";
 import { confirmDialog, requestConfirm } from "./confirm-dialog";
 
@@ -124,6 +125,7 @@ const OFFICE_LABEL: Record<string, string> = {
 
 /** 视图模式是否适用于指定格式；不适用时切换标签要回落到源码模式。 */
 function modeSupported(mode: EditorMode, formatId: string): boolean {
+  if (IS_LITE) return mode === "preview" && formatId === "markdown";
   if (mode === "wysiwyg") return formatId === "markdown";
   // PDF/图片/Office 是二进制只读文档，固定使用专用预览面板。
   if (isBinaryFormat(formatId)) return mode === "preview";
@@ -140,7 +142,7 @@ export class DocumentManager {
   private state: AppState = {
     documents: [],
     activeId: null,
-    mode: "split",
+    mode: IS_LITE ? "preview" : "split",
     toasts: [],
     notices: [],
     conflict: null,
@@ -209,6 +211,7 @@ export class DocumentManager {
   }
 
   newDocument(): void {
+    if (IS_LITE) return;
     const id = createId();
     const document: DocumentState = {
       id,
@@ -282,6 +285,7 @@ export class DocumentManager {
   }
 
   setMode(mode: EditorMode): void {
+    if (IS_LITE && mode !== "preview") return;
     if (mode === this.state.mode) return;
     const active = this.findDocument(this.state.activeId ?? "");
     if (mode === "wysiwyg" && active && active.format !== "markdown") {
@@ -307,14 +311,16 @@ export class DocumentManager {
     const active = this.findDocument(this.state.activeId ?? "");
     if (!active) return;
     if (modeSupported(this.state.mode, active.format)) return;
-    this.modeByDocument.set(active.id, "source");
-    this.commit({ mode: "source" });
+    const fallback: EditorMode = IS_LITE ? "preview" : "source";
+    this.modeByDocument.set(active.id, fallback);
+    this.commit({ mode: fallback });
   }
 
   /** 打开文件时的默认视图：支持渲染预览的格式（Markdown、PlantUML、Mermaid、LaTeX、
    * SVG、HTML、扩展格式）与 PDF/图片/Office 进入预览，其余进入源码；`preferSource` 用于大文件降级，
    * 但二进制文档只能预览。 */
   private defaultModeFor(formatId: string, preferSource = false): EditorMode {
+    if (IS_LITE) return "preview";
     if (isBinaryFormat(formatId)) return "preview";
     if (preferSource) return "source";
     return formatHasPreview(formatId) ? "preview" : "source";
@@ -331,10 +337,11 @@ export class DocumentManager {
     const doc = this.findDocument(id);
     const preferred = this.modeByDocument.get(id) ?? this.state.mode;
     if (!doc) return preferred;
-    return modeSupported(preferred, doc.format) ? preferred : "source";
+    return modeSupported(preferred, doc.format) ? preferred : IS_LITE ? "preview" : "source";
   }
 
   updateContent(id: string, content: string): void {
+    if (IS_LITE) return;
     this.patchDocument(id, (doc) => ({
       content,
       // 以当前内容与上次保存内容的比较为准，撤销回到保存点时立即清除脏标记。
@@ -393,6 +400,7 @@ export class DocumentManager {
 
   /** 保存仓库内所有未保存文档；任一保存失败时返回 false。 */
   async saveDocumentsInRoot(root: string): Promise<boolean> {
+    if (IS_LITE) return true;
     for (const doc of this.state.documents) {
       if (!doc.dirty || !doc.path || !isUnderRoot(doc.path, root)) continue;
       await this.saveDocument(doc.id, true);
@@ -506,6 +514,7 @@ export class DocumentManager {
   }
 
   async saveDocument(id: string, silent = false): Promise<void> {
+    if (IS_LITE) return;
     const doc = this.findDocument(id);
     if (!doc) return;
     if (doc.format === "pdf") {
@@ -564,6 +573,7 @@ export class DocumentManager {
   }
 
   async saveDocumentAs(id: string): Promise<void> {
+    if (IS_LITE) return;
     const doc = this.findDocument(id);
     if (!doc) return;
     // PDF 是二进制只读文档：content 不代表磁盘内容，另存为会写坏目标文件。
@@ -760,7 +770,7 @@ export class DocumentManager {
     if (active) {
       this.commit({ activeId: active.id, mode: this.activationMode(active.id) });
     } else {
-      this.commit({ mode: session.mode });
+      this.commit({ mode: IS_LITE ? "preview" : session.mode });
     }
     if (session.documents.length > 0 && this.state.documents.length < session.documents.length) {
       this.notify("info", t("部分标签对应的文件已不存在，已跳过恢复"));
@@ -769,6 +779,7 @@ export class DocumentManager {
 
   /** 应用草稿内容；文档尚不存在时按路径重新打开。 */
   async restoreDraft(entry: { key: string; path: string | null; content: string; cursor?: { line: number; column: number } }): Promise<void> {
+    if (IS_LITE) return;
     let doc = this.state.documents.find((item) => (entry.path ? item.path === entry.path : false));
     if (!doc && entry.path) {
       await this.openPath(entry.path);
@@ -854,9 +865,11 @@ export class DocumentManager {
   // ---------- 内部实现 ----------
 
   /** Resolve the format from the file name, falling back to a shebang for extensionless files. */
-  private async detectFormatForRef(ref: FileRef): Promise<string> {
+  private async detectFormatForRef(ref: FileRef): Promise<string | null> {
     const detected = detectFormatEntry(ref.name);
-    if (detected) return detected.id;
+    if (detected) return isFormatAllowed(detected.id) ? detected.id : null;
+    // Lite accepts Markdown by extension only: no shebang detection and no plain-text fallback.
+    if (IS_LITE) return null;
     // A real extension that the registry does not know is outside the shebang scope.
     if (ref.name.lastIndexOf(".") > 0) return "text";
     try {
@@ -915,12 +928,16 @@ export class DocumentManager {
       }
       // PDF/图片/Office 是二进制文档：不读文本，只读元数据并以只读预览打开。
       const formatId = await this.detectFormatForRef(ref);
+      if (!formatId) {
+        if (!options.silentErrors) this.notify("error", t("不支持的文件格式：{0}", ref.name));
+        return;
+      }
       const isBinary = isBinaryFormat(formatId);
       const data = isBinary ? null : await window.panda.fs.readText({ path: ref.path });
       const watchId = await this.watchFile(ref.path);
-      let forceSource = policy.preferSource;
+      let forceSource = IS_LITE ? false : policy.preferSource;
       let blockLimit = false;
-      if (data && !forceSource && formatId === "markdown") {
+      if (data && !IS_LITE && !forceSource && formatId === "markdown") {
         try {
           const blocks = parseMarkdown(data.content).doc.content?.length ?? 0;
           blockLimit = preferSourceByBlocks(blocks);
@@ -941,8 +958,8 @@ export class DocumentManager {
         eol: data ? data.eol : "lf",
         bom: data ? data.bom : false,
         encoding: data ? data.encoding : "utf-8",
-        // PDF/图片以只读预览打开，不允许编辑与写回。
-        readOnly: data ? data.readOnly : true,
+        // Lite is read-only by product definition; full keeps per-document read-only rules.
+        readOnly: IS_LITE || (data ? data.readOnly : true),
         hash: data ? data.hash : "",
         mtimeMs: data ? data.mtimeMs : stats.mtimeMs,
         size: data ? data.size : stats.size,
@@ -961,15 +978,17 @@ export class DocumentManager {
         activeId: document.id,
         mode,
       });
-      if (blockLimit) {
-        this.notify("info", t("文档顶层块超过 8000，已默认切换到源码模式"));
-      } else if (policy.preferSource && !isBinary) {
-        this.notify("info", t("文件较大，已默认切换到源码模式"));
+      if (!IS_LITE) {
+        if (blockLimit) {
+          this.notify("info", t("文档顶层块超过 8000，已默认切换到源码模式"));
+        } else if (policy.preferSource && !isBinary) {
+          this.notify("info", t("文件较大，已默认切换到源码模式"));
+        }
       }
       if (!options.silentRecent) {
         await window.panda.recent.add({ path: ref.path }).catch(() => undefined);
       }
-      if (data?.readOnly) {
+      if (!IS_LITE && data?.readOnly) {
         this.notify("info", t("编码 {0} 暂不支持写回，已以只读方式打开", data.encoding));
       }
       this.scheduleSessionSave();
@@ -1080,6 +1099,7 @@ export class DocumentManager {
   }
 
   private scheduleDraft(id: string): void {
+    if (IS_LITE) return;
     const doc = this.findDocument(id);
     if (!doc) return;
     const existing = this.draftTimers.get(id);

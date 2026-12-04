@@ -28,6 +28,7 @@ import { resolveLocale, setLocale, t } from "../src/i18n";
 import type { SessionState } from "../src/shared/ipc";
 import { MENU_COMMAND_CHANNEL, type MenuCommand } from "../src/shared/menu";
 import { GLASS_TOOLBAR_COLORS, isGlassTheme, themeUsesDarkColors, type Settings } from "../src/shared/settings";
+import { IS_LITE, PRODUCT_NAME, RENDERER_DIR } from "../src/shared/product";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
@@ -47,7 +48,9 @@ let quitConfirmResolve: ((confirmed: boolean) => void) | null = null;
 let quitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingOpenPaths: string[] = [];
 
-const DOCUMENT_EXTENSION = /\.(md|markdown|mdown|mkd|qmd|rmd|mdx|myst|mst|tex|latex|mathml|mml|puml|plantuml|mmd|mermaid|adoc|pdf)$/i;
+const DOCUMENT_EXTENSION = IS_LITE
+  ? /\.(md|markdown)$/i
+  : /\.(md|markdown|mdown|mkd|qmd|rmd|mdx|myst|mst|tex|latex|mathml|mml|puml|plantuml|mmd|mermaid|adoc|pdf)$/i;
 
 /** 从命令行参数提取可打开的文档路径（文件关联 / 第二实例）。见 §12.7。 */
 function extractOpenPaths(argv: readonly string[]): string[] {
@@ -104,10 +107,9 @@ function requestQuitConfirm(): Promise<boolean> {
  * 但窗口菜单栏隐藏，也不提供“查找”菜单项。快捷键由渲染进程处理。
  */
 function buildMenu(): void {
-  const template: MenuItemConstructorOptions[] = [
-    {
-      label: t("文件"),
-      submenu: [
+  const fileSubmenu: MenuItemConstructorOptions[] = IS_LITE
+    ? [{ role: "quit", label: t("退出") }]
+    : [
         {
           id: "export-html",
           label: t("导出 HTML…"),
@@ -125,11 +127,13 @@ function buildMenu(): void {
         },
         { type: "separator" },
         { role: "quit", label: t("退出") },
-      ],
-    },
-    {
-      label: t("编辑"),
-      submenu: [
+      ];
+  const editSubmenu: MenuItemConstructorOptions[] = IS_LITE
+    ? [
+        { role: "copy", label: t("复制") },
+        { role: "selectAll", label: t("全选") },
+      ]
+    : [
         { role: "undo", label: t("撤销") },
         { role: "redo", label: t("重做") },
         { type: "separator" },
@@ -137,7 +141,15 @@ function buildMenu(): void {
         { role: "copy", label: t("复制") },
         { role: "paste", label: t("粘贴") },
         { role: "selectAll", label: t("全选") },
-      ],
+      ];
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: t("文件"),
+      submenu: fileSubmenu,
+    },
+    {
+      label: t("编辑"),
+      submenu: editSubmenu,
     },
     {
       label: t("视图"),
@@ -189,7 +201,7 @@ function applyTitlebarOverlay(): void {
 }
 
 function createWindow(bounds?: SessionState["window"]): void {
-  const iconPath = path.join(__dirname, "../dist/icon.png");
+  const iconPath = path.join(__dirname, RENDERER_DIR, "icon.png");
   const window = new BrowserWindow({
     x: bounds?.x,
     y: bounds?.y,
@@ -198,7 +210,7 @@ function createWindow(bounds?: SessionState["window"]): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: "Panda Live",
+    title: PRODUCT_NAME,
     ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     // 合并标题栏与工具栏：Windows/Linux 用 overlay 保留系统窗口按钮，macOS 用 hiddenInset 红绿灯。
     ...(process.platform === "darwin"
@@ -263,7 +275,7 @@ function createWindow(bounds?: SessionState["window"]): void {
   if (DEV_SERVER_URL) {
     void window.loadURL(DEV_SERVER_URL);
   } else {
-    void window.loadFile(path.join(__dirname, "../dist/index.html"));
+    void window.loadFile(path.join(__dirname, RENDERER_DIR, "index.html"));
   }
 }
 
@@ -283,31 +295,38 @@ async function bootstrap(): Promise<void> {
   applyLanguage(settings.get());
 
   const appRoot = path.join(__dirname, "..");
-  const builtRunner = path.join(__dirname, "host-runner.cjs");
-  const sourceRunner = path.join(appRoot, "electron", "extensions", "host-runner.cjs");
-  const extensionService = new ExtensionService({
-    userDataDir,
-    appRoot,
-    appVersion: app.getVersion(),
-    hostRunnerPath: existsSync(builtRunner) ? builtRunner : sourceRunner,
-  });
-  extensions = extensionService;
-  await extensionService.init();
+  let extensionService: ExtensionService | undefined;
+  if (!IS_LITE) {
+    const builtRunner = path.join(__dirname, "host-runner.cjs");
+    const sourceRunner = path.join(appRoot, "electron", "extensions", "host-runner.cjs");
+    const service = new ExtensionService({
+      userDataDir,
+      appRoot,
+      appVersion: app.getVersion(),
+      hostRunnerPath: existsSync(builtRunner) ? builtRunner : sourceRunner,
+    });
+    await service.init();
+    extensionService = service;
+    extensions = service;
+  }
 
-  const htmlPreviewService = new HtmlPreviewService(files);
   handlePandaProtocols(
     files,
-    path.join(__dirname, "../dist"),
-    (extensionId) => extensionService.resolveProtocolRoot(extensionId),
-    path.join(userDataDir, "cache", "pdf"),
-    [
-      path.join(__dirname, "../dist/pdfjs/cmaps"),
-      path.join(__dirname, "../node_modules/pdfjs-dist/cmaps"),
-    ],
+    IS_LITE ? undefined : path.join(__dirname, RENDERER_DIR),
+    (extensionId) => extensionService?.resolveProtocolRoot(extensionId) ?? null,
+    IS_LITE ? undefined : path.join(userDataDir, "cache", "pdf"),
+    IS_LITE
+      ? []
+      : [
+          path.join(__dirname, "../dist/pdfjs/cmaps"),
+          path.join(__dirname, "../node_modules/pdfjs-dist/cmaps"),
+        ],
   );
   registerAppHandlers();
-  htmlPreview = htmlPreviewService;
-  registerHtmlHandlers(htmlPreviewService);
+  if (!IS_LITE) {
+    htmlPreview = new HtmlPreviewService(files);
+    registerHtmlHandlers(htmlPreview);
+  }
   // 渲染进程把 CSS 中的 --toolbar-bg 推送过来，作为系统标题栏背景色的唯一来源。
   handle("app:setTitleBarColor", ({ color }) => {
     syncedTitlebarColor = color;
@@ -324,7 +343,7 @@ async function bootstrap(): Promise<void> {
   });
   registerFileHandlers({ files, getWindow: () => mainWindow });
   registerWorkspaceHandlers({ files, workspaces: workspaceService, getWindow: () => mainWindow });
-  registerGitHandlers({ files, git: new GitService(), settings });
+  if (!IS_LITE) registerGitHandlers({ files, git: new GitService(), settings });
   registerStorageHandlers({
     settings,
     session,
@@ -335,13 +354,17 @@ async function bootstrap(): Promise<void> {
       applyTitlebarOverlay();
     },
   });
-  registerExtensionHandlers({ extensions: extensionService, getWindow: () => mainWindow });
+  if (!IS_LITE && extensionService) {
+    registerExtensionHandlers({ extensions: extensionService, getWindow: () => mainWindow });
+  }
   handle("app:pendingOpenPaths", () => pendingOpenPaths.splice(0));
-  registerExportHandlers({ exports: new ExportService(userDataDir) });
-  registerLatexHandlers({
-    compiler: new TexCompiler(files, userDataDir, () => settings.get().latex),
-    engineCommand: () => settings.get().latex.engineCommand,
-  });
+  if (!IS_LITE) {
+    registerExportHandlers({ exports: new ExportService(userDataDir) });
+    registerLatexHandlers({
+      compiler: new TexCompiler(files, userDataDir, () => settings.get().latex),
+      engineCommand: () => settings.get().latex.engineCommand,
+    });
+  }
   buildMenu();
   // 系统主题切换时同步标题栏按钮配色。
   nativeTheme.on("updated", () => {

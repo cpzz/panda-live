@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GLASS_THEMES, GLASS_THEME_LABELS, type Settings } from "../shared/settings";
+import { IS_LITE } from "../shared/product";
 import type { AppInfo } from "../shared/ipc";
 import { t } from "../i18n";
 import { ExtensionSettings } from "./ExtensionSettings";
@@ -27,7 +28,9 @@ type SettingsSectionKey =
   | "privacy"
   | "about";
 
-const SECTIONS: { key: SettingsSectionKey; title: string }[] = [
+type SettingsSection = { key: SettingsSectionKey; title: string };
+
+const FULL_SECTIONS: SettingsSection[] = [
   { key: "appearance", title: "外观" },
   { key: "editor", title: "编辑" },
   { key: "math", title: "数学" },
@@ -38,6 +41,16 @@ const SECTIONS: { key: SettingsSectionKey; title: string }[] = [
   { key: "privacy", title: "隐私" },
   { key: "about", title: "关于" },
 ];
+
+/** Lite is read-only and preview-only, so only these sections apply. */
+const LITE_SECTIONS: SettingsSection[] = [
+  { key: "appearance", title: "外观" },
+  { key: "math", title: "数学" },
+  { key: "privacy", title: "隐私" },
+  { key: "about", title: "关于" },
+];
+
+const SECTIONS = IS_LITE ? LITE_SECTIONS : FULL_SECTIONS;
 
 /** 把 Electron 的平台标识转换为展示名称。 */
 function describePlatform(platform: string): string {
@@ -185,21 +198,25 @@ export function SettingsDialog({
                 <p className="settings-note">
                   {t("Markdown 预览、分栏与所见即所得中的内嵌图片及 PlantUML/Mermaid 渲染 SVG 超过内容区宽度的该比例时按比例缩小；小于该宽度时保持原始尺寸。HTML / PDF 导出遵循同一设置。")}
                 </p>
-                <label className="settings-row">
-                  <span>{t("图表适配宽度")}</span>
-                  <input
-                    type="checkbox"
-                    checked={draft.appearance.diagramFitWidth}
-                    onChange={(event) => patch("appearance", { diagramFitWidth: event.target.checked })}
-                  />
-                </label>
-                <p className="settings-note">
-                  {t("勾选时打开图片类型文件预览或「放大查看」窗口自动适配面板宽度（工具栏按钮可随时重新适配）；取消后按自然宽度显示，超出部分横向滚动。内嵌图片/图表宽度由「Markdown 图片最大宽度」控制。")}
-                </p>
+                {!IS_LITE && (
+                  <>
+                    <label className="settings-row">
+                      <span>{t("图表适配宽度")}</span>
+                      <input
+                        type="checkbox"
+                        checked={draft.appearance.diagramFitWidth}
+                        onChange={(event) => patch("appearance", { diagramFitWidth: event.target.checked })}
+                      />
+                    </label>
+                    <p className="settings-note">
+                      {t("勾选时打开图片类型文件预览或「放大查看」窗口自动适配面板宽度（工具栏按钮可随时重新适配）；取消后按自然宽度显示，超出部分横向滚动。内嵌图片/图表宽度由「Markdown 图片最大宽度」控制。")}
+                    </p>
+                  </>
+                )}
               </>
             )}
 
-            {section === "editor" && (
+            {!IS_LITE && section === "editor" && (
               <>
                 <h3 className="settings-pane-title">{t("编辑")}</h3>
                 <label className="settings-row">
@@ -310,7 +327,7 @@ export function SettingsDialog({
               </>
             )}
 
-            {section === "diagram" && (
+            {!IS_LITE && section === "diagram" && (
               <>
                 <h3 className="settings-pane-title">{t("图表")}</h3>
                 <label className="settings-row">
@@ -329,7 +346,7 @@ export function SettingsDialog({
               </>
             )}
 
-            {section === "latex" && (
+            {!IS_LITE && section === "latex" && (
               <>
                 <h3 className="settings-pane-title">{t("LaTeX")}</h3>
                 <label className="settings-row">
@@ -364,7 +381,7 @@ export function SettingsDialog({
               </>
             )}
 
-            {section === "diff" && (
+            {!IS_LITE && section === "diff" && (
               <>
                 <h3 className="settings-pane-title">{t("Git")}</h3>
                 <label className="settings-row">
@@ -467,7 +484,7 @@ export function SettingsDialog({
               </>
             )}
 
-            {section === "extensions" && <ExtensionSettings onChanged={onExtensionsChanged} />}
+            {!IS_LITE && section === "extensions" && <ExtensionSettings onChanged={onExtensionsChanged} />}
 
             {section === "privacy" && (
               <>

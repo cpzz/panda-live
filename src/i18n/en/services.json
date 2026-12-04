@@ -11,6 +11,7 @@
   "已保存": "Saved",
   "文件已在磁盘删除，标签保留未保存内容；请另存为": "The file was deleted from disk; the tab keeps its unsaved content. Please use Save As",
   "部分标签对应的文件已不存在，已跳过恢复": "Some tabs referred to files that no longer exist and were skipped during restore",
+  "不支持的文件格式：{0}": "Unsupported file format: {0}",
   "文件超过 50 MB，拒绝打开：{0}": "File exceeds 50 MB; refused to open: {0}",
   "文件约 {0} MB，打开可能较慢，是否继续？": "The file is about {0} MB; opening may be slow. Continue?",
   "文档顶层块超过 8000，已默认切换到源码模式": "The document has more than 8000 top-level blocks; switched to source mode by default",

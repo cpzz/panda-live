@@ -1,0 +1,47 @@
+{
+  "appId": "com.pandalive.lite",
+  "productName": "Panda Live Lite",
+  "asar": true,
+  "electronDist": "node_modules/electron/dist",
+  "extraMetadata": {
+    "name": "panda-live-lite",
+    "main": "dist-electron-lite/main.js"
+  },
+  "directories": {
+    "output": "release-lite"
+  },
+  "files": [
+    "dist-lite/**/*",
+    "dist-electron-lite/**/*",
+    "!node_modules/**/*"
+  ],
+  "fileAssociations": [
+    {
+      "ext": ["md", "markdown"],
+      "name": "Markdown Document",
+      "description": "Markdown Document",
+      "role": "Viewer"
+    }
+  ],
+  "win": {
+    "target": ["nsis"],
+    "icon": "build/icon-lite.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "shortcutName": "Panda Live Lite"
+  },
+  "mac": {
+    "target": ["dmg"],
+    "category": "public.app-category.productivity",
+    "icon": "build/icon-lite.png"
+  },
+  "linux": {
+    "target": ["AppImage"],
+    "icon": "build/icon-lite.png"
+  }
+}

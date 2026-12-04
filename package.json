@@ -8,15 +8,19 @@
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite --config vite.config.electron.ts",
-    "build": "npm run typecheck && vite build --config vite.config.electron.ts",
+    "dev": "vite --mode full --config vite.config.electron.ts",
+    "dev:lite": "vite --mode lite --config vite.config.electron.ts",
+    "build": "npm run typecheck && vite build --mode full --config vite.config.electron.ts",
+    "build:lite": "npm run typecheck && vite build --mode lite --config vite.config.electron.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node scripts/run-vitest.cjs run",
     "test:e2e": "playwright test",
     "verify": "npm run lint && npm run test && npm run build",
+    "verify:lite": "npm run lint && npm run test && npm run build:lite",
     "win": "electron .",
-    "package": "node scripts/ensure-electron.cjs && npm run build && node scripts/prepare-tectonic.cjs && node scripts/build-installer.cjs"
+    "package": "node scripts/ensure-electron.cjs && npm run build && node scripts/prepare-tectonic.cjs && node scripts/build-installer.cjs",
+    "package:lite": "node scripts/ensure-electron.cjs && npm run build:lite && node scripts/build-installer.cjs --config electron-builder.lite.json"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

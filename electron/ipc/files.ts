@@ -11,6 +11,7 @@ import path from "node:path";
 import { PandaError } from "../../src/shared/errors";
 import type { FileFilter } from "../../src/shared/ipc";
 import { t } from "../../src/i18n";
+import { IS_LITE } from "../../src/shared/product";
 import type { FileService } from "../services/file-service";
 import { handle } from "./router";
 
@@ -134,6 +135,11 @@ function markdownFilters(): FileFilter[] {
   ];
 }
 
+function openFilters(): FileFilter[] {
+  if (IS_LITE) return [{ name: "Markdown", extensions: ["md", "markdown"] }];
+  return markdownFilters();
+}
+
 export interface FileHandlerOptions {
   files: FileService;
   getWindow: () => BrowserWindow | null;
@@ -191,7 +197,7 @@ export function registerFileHandlers({ files, getWindow }: FileHandlerOptions): 
   handle("dialog:openFiles", async (request) => {
     const options: OpenDialogOptions = {
       properties: ["openFile", "multiSelections"],
-      filters: request?.filters ?? markdownFilters(),
+      filters: IS_LITE ? openFilters() : (request?.filters ?? openFilters()),
     };
     const window = getWindow();
     const result = window

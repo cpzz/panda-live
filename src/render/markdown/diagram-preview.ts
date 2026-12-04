@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { FEATURES } from "../../shared/product";
 import { attachViewerExpandButton } from "../../shared/viewer-events";
 import { currentDiagramTheme, getDiagramService } from "../diagram";
 import type { DiagramKind } from "../diagram/types";
@@ -33,6 +34,7 @@ export async function renderPreviewDiagrams(
   idPrefix: string,
   isCancelled: () => boolean,
 ): Promise<void> {
+  if (!FEATURES.diagrams) return;
   const blocks = [...root.querySelectorAll<HTMLElement>("pre > code")];
   for (const code of blocks) {
     const kind = diagramKindForLanguage(codeLanguageOf(code));
