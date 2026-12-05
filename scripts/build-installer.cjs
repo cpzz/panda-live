@@ -11,9 +11,7 @@ if (!env.ELECTRON_BUILDER_BINARIES_MIRROR && !env.npm_config_electron_builder_bi
   env.ELECTRON_BUILDER_BINARIES_MIRROR = MIRROR;
 }
 
-const extraArgs = process.argv.slice(2);
-
-const result = spawnSync(process.execPath, [require.resolve("electron-builder/cli.js"), ...extraArgs], {
+const result = spawnSync(process.execPath, [require.resolve("electron-builder/cli.js")], {
   stdio: "inherit",
   env,
 });

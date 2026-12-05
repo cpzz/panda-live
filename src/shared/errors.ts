@@ -1,6 +1,5 @@
 export const ERROR_CODES = [
   "E_PAYLOAD_INVALID",
-  "E_READ_ONLY",
   "E_PATH_OUTSIDE_ROOT",
   "E_FILE_NOT_FOUND",
   "E_FILE_CHANGED",

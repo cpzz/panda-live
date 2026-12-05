@@ -140,8 +140,6 @@
   "重试": "Retry",
   "改用上次保存": "Use last saved",
   "打开一个文档开始编辑": "Open a document to start editing",
-  "打开一个 Markdown 文件开始阅读": "Open a Markdown file to start reading",
-  "只读预览，不支持编辑与保存。": "Read-only preview; editing and saving are not available.",
   "源码与渲染结果实时同步，保存时保留原文件编码与换行符。": "Source and rendered output stay in sync; saving preserves the file's encoding and line endings.",
   "打开文件": "Open File",
   "查找": "Find",

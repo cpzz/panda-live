@@ -1,7 +1,6 @@
 import { app, ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { ZodType } from "zod";
 import { toErrorPayload } from "../../src/shared/errors";
-import { isLiteBlockedChannel } from "../../src/shared/product";
 import {
   ipcRequestSchemas,
   type AppInfo,
@@ -22,9 +21,6 @@ type Handler<C extends IpcChannel> = (
  */
 export function handle<C extends IpcChannel>(channel: C, handler: Handler<C>): void {
   ipcMain.handle(channel, async (event, payload: unknown): Promise<IpcEnvelope<IpcResponseMap[C]>> => {
-    if (isLiteBlockedChannel(channel)) {
-      return { ok: false, error: { code: "E_READ_ONLY", message: "Lite edition is read-only" } };
-    }
     const schema = ipcRequestSchemas[channel] as ZodType<unknown>;
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {

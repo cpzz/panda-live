@@ -3,12 +3,8 @@ import { APP_OPEN_PATH_CHANNEL, APP_QUIT_CONFIRM_CHANNEL, FS_CHANGED_CHANNEL } f
 import { isMenuCommand, MENU_COMMAND_CHANNEL } from "../src/shared/menu";
 import type { FsChangedEvent, IpcEnvelope, PandaApi } from "../src/shared/ipc";
 import { t } from "../src/i18n";
-import { isLiteBlockedChannel } from "../src/shared/product";
 
 async function invoke<T>(channel: string, request: unknown): Promise<T> {
-  if (isLiteBlockedChannel(channel)) {
-    throw new Error(`E_READ_ONLY: ${t("Lite 版本为只读模式")}`);
-  }
   const response = (await ipcRenderer.invoke(channel, request)) as IpcEnvelope<T>;
   if (!response || typeof response !== "object") {
     throw new Error(`E_INTERNAL: ${t("IPC 响应格式无效")}`);

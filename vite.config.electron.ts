@@ -1,37 +1,23 @@
 import { resolve } from "node:path";
 import { defineConfig, mergeConfig } from "vite";
 import electron from "vite-plugin-electron/simple";
-import { createRendererConfig, type RendererEdition } from "./vite.config.ts";
+import rendererConfig from "./vite.config.ts";
 
-function editionForMode(mode: string): RendererEdition {
-  return mode === "lite" ? "lite" : "full";
-}
-
-export default defineConfig(({ mode }) => {
-  const edition = editionForMode(mode);
-  const isLite = edition === "lite";
-  const electronOutDir = isLite ? "dist-electron-lite" : "dist-electron";
-  const define = { __PANDA_EDITION__: JSON.stringify(edition) };
-
-  return mergeConfig(createRendererConfig(edition), {
-    define,
+export default defineConfig(({ mode }) =>
+  mergeConfig(rendererConfig, {
     plugins: [
       electron({
         main: {
           entry: "electron/main.ts",
-          // Keep Chromium sandbox: do not pass the default `--no-sandbox`.
+          // 不传默认的 `--no-sandbox`：保留 Chromium 沙箱。
           onstart({ startup }) {
-            void startup(isLite ? ["dist-electron-lite/main.js"] : ["."], {
-              env: {
-                ...process.env,
-                PANDA_USER_DATA_DIR: resolve(isLite ? ".dev-user-data-lite" : ".dev-user-data"),
-              },
+            void startup(["."], {
+              env: { ...process.env, PANDA_USER_DATA_DIR: resolve(".dev-user-data") },
             });
           },
           vite: {
-            define,
             build: {
-              outDir: electronOutDir,
+              outDir: "dist-electron",
               target: "node22",
               emptyOutDir: false,
               minify: false,
@@ -41,12 +27,11 @@ export default defineConfig(({ mode }) => {
           },
         },
         preload: {
-          // Preload must be CJS: Electron only accepts CommonJS with sandbox enabled.
+          // preload 必须为 CJS：sandbox 为 true 时 Electron 只接受 CommonJS 预加载脚本。
           input: "electron/preload.ts",
           vite: {
-            define,
             build: {
-              outDir: electronOutDir,
+              outDir: "dist-electron",
               target: "node22",
               emptyOutDir: false,
               minify: false,
@@ -60,5 +45,5 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
-  });
-});
+  }),
+);

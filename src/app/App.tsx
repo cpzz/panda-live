@@ -46,7 +46,6 @@ import {
 import type { DraftEntry, RecentEntry, SessionState } from "../shared/ipc";
 import type { CompileResult, EngineStatus } from "../shared/ipc";
 import { themeUsesDarkColors, type Settings } from "../shared/settings";
-import { FEATURES, PRODUCT_NAME, IS_LITE } from "../shared/product";
 import { describeError } from "../shared/errors";
 import { pathKey } from "../utils/paths";
 import { getLocale, localeTag, resolveLocale, setLocale, t } from "../i18n";
@@ -1545,7 +1544,6 @@ export function App() {
     }));
   }, [state.mode, state.activeId, manager]);
   const openSourceControl = useCallback((): void => {
-    if (!FEATURES.git) return;
     setSidebarTab("source-control");
     workspaces.setVisible(true);
   }, [workspaces]);
@@ -1687,12 +1685,8 @@ export function App() {
   // 模式控件：所有文本格式都显示（含只有「源码」的代码文件）；二进制由专用只读面板展示。
   // Tab 栏右侧保留模式/导出/git 入口；Git 工具栏由 GitPane 在显示区顶部独立渲染。见 §21.15。
   const modeBarVisible = Boolean(active) && !activeIsBinary;
-  const sidebarTabs: readonly SidebarTab[] = FEATURES.git
-    ? ["files", "outline", "source-control"]
-    : ["files", "outline"];
-  const modeBarModes: EditorMode[] = IS_LITE
-    ? ["preview"]
-    : active?.format === "markdown"
+  const modeBarModes: EditorMode[] =
+    active?.format === "markdown"
       ? ["wysiwyg", "source", "split", "preview"]
       : formatHasPreview(activeFormat)
         ? ["source", "split", "preview"]
@@ -1701,10 +1695,7 @@ export function App() {
   const exportAsMarkdown = active?.format === "markdown";
   const exportAsDiagram = active?.format === "plantuml" || active?.format === "mermaid";
   const showExportButton =
-    !IS_LITE &&
-    modeBarVisible &&
-    state.mode !== "git" &&
-    (exportAsMarkdown || exportAsDiagram);
+    modeBarVisible && state.mode !== "git" && (exportAsMarkdown || exportAsDiagram);
 
   // Tab 栏右侧保留模式/导出/git 入口；Git 与 WYSIWYG 工具栏均在显示区顶部独占一行，不占用 Tab 栏。
   const modeControls = modeBarVisible ? (
@@ -1728,7 +1719,7 @@ export function App() {
             <Icon name={MODE_ICONS[mode]} />
           </button>
         ))}
-        {FEATURES.git && gitState.snapshot?.inRepo && (
+        {gitState.snapshot?.inRepo && (
           <button
             type="button"
             className={
@@ -1827,12 +1818,10 @@ export function App() {
   const gitProbePath =
     gitRepoOptions.find((option) => option.path === gitRepoSelected)?.probe ?? null;
   useEffect(() => {
-    if (!FEATURES.git) return;
     void git.setPath(gitProbePath);
   }, [git, gitProbePath]);
   /** 打开仓库内文件并进入 GitPane：target 决定「新」侧是工作区还是暂存区。 */
   const openGitFile = (filePath: string, target: "buffer" | "index"): void => {
-    if (!FEATURES.git) return;
     void manager.openPath(filePath).then(() => {
       const current = manager.getState();
       const doc = current.documents.find((item) => item.id === current.activeId);
@@ -1846,7 +1835,7 @@ export function App() {
   };
   /** 打开提交详情中的文件：对比该提交与其父提交（只看这次改动）。 */
   const openCommitFile = (shortHash: string, file: string): void => {
-    if (!FEATURES.git || !gitRoot) return;
+    if (!gitRoot) return;
     const filePath = `${gitRoot.replace(/[\\/]+$/u, "")}/${file}`;
     void manager.openPath(filePath).then(() => {
       const current = manager.getState();
@@ -1861,7 +1850,6 @@ export function App() {
   };
   /** 打开「比较」视图中的文件：目标是工作区时读磁盘，双提交时对比两个引用。 */
   const openCompareFile = (filePath: string, base: string, target: string | null): void => {
-    if (!FEATURES.git) return;
     void manager.openPath(filePath).then(() => {
       const current = manager.getState();
       const doc = current.documents.find((item) => item.id === current.activeId);
@@ -1884,7 +1872,6 @@ export function App() {
   };
   /** 从 Git 栏打开冲突文件：与其它 Git 入口一致进入差异视图。 */
   const openConflictFile = (filePath: string): void => {
-    if (!FEATURES.git) return;
     void manager.openPath(filePath).then(() => {
       const current = manager.getState();
       const doc = current.documents.find((item) => item.id === current.activeId);
@@ -1903,7 +1890,6 @@ export function App() {
   };
   /** 进入 GitPane（保持当前共享基线）。 */
   const enterGitView = (): void => {
-    if (!FEATURES.git) return;
     const current = manager.getState();
     const doc = current.documents.find((item) => item.id === current.activeId);
     if (!doc || isBinaryFormat(doc.format)) return;
@@ -1912,7 +1898,6 @@ export function App() {
   };
   /** 返回 GitPane 之前的编辑视图。 */
   const leaveGitView = (): void => {
-    if (!FEATURES.git) return;
     const target = modeBeforeGitRef.current;
     manager.setMode(
       (target === "split" || target === "preview") && !formatHasPreview(active?.format ?? "")
@@ -1922,7 +1907,6 @@ export function App() {
   };
   // 仓库状态自动刷新：设置决定是否在窗口聚焦时刷新，以及是否定时刷新。见 §22.3。
   useEffect(() => {
-    if (!FEATURES.git) return;
     const mode = settings.git.autoRefresh;
     if (mode === "off") return;
     const onFocus = (): void => {
@@ -1944,7 +1928,6 @@ export function App() {
 
   // 历史分页大小随设置生效；变更后按新页大小重新加载第一页。
   useEffect(() => {
-    if (!FEATURES.git) return;
     git.setHistoryPageSize(settings.git.historyPageSize);
   }, [git, settings.git.historyPageSize]);
   // 通知历史浮层：Esc 关闭。
@@ -1974,7 +1957,7 @@ export function App() {
       if (previousDirtyRef.current.get(doc.id) === true && !doc.dirty) saved = true;
     }
     previousDirtyRef.current = next;
-    if (saved && FEATURES.git) void git.refresh();
+    if (saved) void git.refresh();
   }, [state.documents, git]);
 
   // 渲染态差异：每个文档一份共享状态，驱动状态栏就地标注与 GitPane。见 §21.8.1、§22.9。
@@ -2264,7 +2247,6 @@ export function App() {
   };
 
   const exportHtmlActive = async (): Promise<void> => {
-    if (!FEATURES.exportHtml) return;
     const doc = activeRef.current;
     if (!doc) return;
     if (doc.format !== "markdown") {
@@ -2288,7 +2270,6 @@ export function App() {
   };
 
   const exportPdfActive = async (): Promise<void> => {
-    if (!FEATURES.exportPdf) return;
     const doc = activeRef.current;
     if (!doc) return;
     if (doc.format !== "markdown") {
@@ -2315,7 +2296,6 @@ export function App() {
   };
 
   const exportSvgActive = async (): Promise<void> => {
-    if (!FEATURES.diagrams) return;
     const doc = activeRef.current;
     if (!doc) return;
     if (doc.format !== "plantuml" && doc.format !== "mermaid") {
@@ -2333,7 +2313,6 @@ export function App() {
 
   /** 把当前 PDF 的文本层提取为 Markdown，另存为新文档并打开。 */
   const convertPdfToMarkdown = async (data: Uint8Array): Promise<void> => {
-    if (IS_LITE) return;
     const doc = activeRef.current;
     if (!doc || doc.format !== "pdf" || !doc.path) {
       manager.showNotice("error", t("当前文档不是 PDF"));
@@ -2953,7 +2932,7 @@ export function App() {
           {!workspace.visible && (
             <>
               <span className="toolbar-divider" aria-hidden="true" />
-              {sidebarTabs.map((key) => {
+              {(["files", "outline", "source-control"] as const).map((key) => {
                 const label =
                   key === "files" ? t("工作区") : key === "outline" ? t("大纲") : t("Git");
                 const count = key === "source-control" ? gitState.snapshot?.changes.length ?? 0 : 0;
@@ -2978,27 +2957,23 @@ export function App() {
             </>
           )}
         </div>
-        <div className="brand" title={PRODUCT_NAME}>
+        <div className="brand" title="Panda Live">
           <PandaMark size={19} />
-          <span className="brand-name">{PRODUCT_NAME}</span>
+          <span className="brand-name">{t("Panda Live")}</span>
         </div>
         <div className="toolbar-end">
           {/* Git 显示模式入口已移到编辑区模式条最右侧的 git 按钮。见 §21.15。 */}
           {/* 文档操作常驻顶层：新建文件；打开文件的入口在工作区工具栏。 */}
-          {FEATURES.editing && (
-            <>
-              <button
-                type="button"
-                className="icon-button toolbar-icon tip-left"
-                aria-label={t("新建文件")}
-                data-tip={t("新建文件")}
-                onClick={() => manager.newDocument()}
-              >
-                <Icon name="file-plus" />
-              </button>
-              <span className="toolbar-divider" aria-hidden="true" />
-            </>
-          )}
+          <button
+            type="button"
+            className="icon-button toolbar-icon tip-left"
+            aria-label={t("新建文件")}
+            data-tip={t("新建文件")}
+            onClick={() => manager.newDocument()}
+          >
+            <Icon name="file-plus" />
+          </button>
+          <span className="toolbar-divider" aria-hidden="true" />
           <button
             type="button"
             className="icon-button toolbar-icon tip-left"
@@ -3035,7 +3010,7 @@ export function App() {
                   onSelect={jumpToOutline}
                 />
               }
-              sourceControl={FEATURES.git ? (
+              sourceControl={
                 <GitPanel
                   store={git}
                   state={gitState}
@@ -3059,8 +3034,8 @@ export function App() {
                   onOpenCompareFile={openCompareFile}
                   onOpenConflictFile={(filePath) => openConflictFile(filePath)}
                 />
-              ) : null}
-              sourceControlCount={FEATURES.git ? gitState.snapshot?.changes.length ?? 0 : 0}
+              }
+              sourceControlCount={gitState.snapshot?.changes.length ?? 0}
               tab={sidebarTab}
               onTabChange={setSidebarTab}
             />
@@ -3503,7 +3478,6 @@ export function App() {
         {active ? (
           <div className="editor-area">
           <main ref={workspacePaneRef} className={`workspace mode-${state.mode}`}>
-            {FEATURES.wysiwyg && (
             <section
               className="pane wysiwyg-pane"
               hidden={activeIsBinary || active.format !== "markdown" || state.mode !== "wysiwyg"}
@@ -3530,8 +3504,6 @@ export function App() {
                 }}
               />
             </section>
-            )}
-            {FEATURES.source && (
             <section
               ref={sourcePaneRef}
               className="pane source-pane"
@@ -3563,8 +3535,7 @@ export function App() {
                 editorApiRef={sourceEditorRef}
               />
             </section>
-            )}
-            {FEATURES.split && state.mode === "split" && !activeIsBinary && (
+            {state.mode === "split" && !activeIsBinary && (
               <div
                 className="resizer split-resizer"
                 role="separator"
@@ -3603,7 +3574,6 @@ export function App() {
                 onRequestSearch={(mode) => requestSearch(mode)}
               />
             </section>
-            {FEATURES.git && (
             <section
               className="pane git-pane"
               hidden={activeIsBinary || state.mode !== "git"}
@@ -3619,9 +3589,6 @@ export function App() {
                 onOpenLocalFile={(path) => void manager.openPath(path)}
               />
             </section>
-            )}
-            {!IS_LITE && (
-            <>
             <section
               className="pane pdf-pane"
               hidden={!activeIsPdf}
@@ -3656,26 +3623,18 @@ export function App() {
                 />
               )}
             </section>
-            </>
-            )}
           </main>
           </div>
         ) : (
           <main className="empty-state">
             <PandaMark size={64} className="brand-mark-large" />
-            <h1>{IS_LITE ? t("打开一个 Markdown 文件开始阅读") : t("打开一个文档开始编辑")}</h1>
-            <p>
-              {IS_LITE
-                ? t("只读预览，不支持编辑与保存。")
-                : t("源码与渲染结果实时同步，保存时保留原文件编码与换行符。")}
-            </p>
+            <h1>{t("打开一个文档开始编辑")}</h1>
+            <p>{t("源码与渲染结果实时同步，保存时保留原文件编码与换行符。")}</p>
             <div className="empty-actions">
-              {FEATURES.editing && (
-                <button type="button" className="button primary" onClick={() => manager.newDocument()}>
-                  <Icon name="file-plus" size={14} />
-                  {t("新建文档")}
-                </button>
-              )}
+              <button type="button" className="button primary" onClick={() => manager.newDocument()}>
+                <Icon name="file-plus" size={14} />
+                {t("新建文档")}
+              </button>
               <button type="button" className="button" onClick={() => void manager.openFiles()}>
                 <Icon name="file" size={14} />
                 {t("打开文件")}
@@ -3686,12 +3645,10 @@ export function App() {
                 <kbd>Ctrl+O</kbd>
                 <span>{t("打开文件")}</span>
               </div>
-              {FEATURES.editing && (
-                <div className="welcome-shortcut">
-                  <kbd>Ctrl+S</kbd>
-                  <span>{t("保存")}</span>
-                </div>
-              )}
+              <div className="welcome-shortcut">
+                <kbd>Ctrl+S</kbd>
+                <span>{t("保存")}</span>
+              </div>
               <div className="welcome-shortcut">
                 <kbd>Ctrl+F</kbd>
                 <span>{t("查找")}</span>
@@ -3753,7 +3710,7 @@ export function App() {
       </div>
 
       <footer className="statusbar">
-        {FEATURES.git && gitState.snapshot?.inRepo && (
+        {gitState.snapshot?.inRepo && (
           <button
             type="button"
             className="statusbar-button git-status-button"
@@ -3775,9 +3732,7 @@ export function App() {
           <span className="statusbar-meta">
             {formatSize(active.size)}
             {" · "}
-            {IS_LITE
-              ? `Markdown · ${t("只读")}`
-              : active.format === "pdf"
+            {active.format === "pdf"
               ? `PDF · ${t("只读")}`
               : active.format === "image"
                 ? `${t("图片")} · ${t("只读")}`
@@ -3795,7 +3750,7 @@ export function App() {
                           .filter(Boolean)
                           .join(" · ")}
             {" · "}
-            <span role="status">{IS_LITE ? t("只读") : active.dirty ? t("未保存") : t("已保存")}</span>
+            <span role="status">{active.dirty ? t("未保存") : t("已保存")}</span>
           </span>
         )}
         <span className="statusbar-spacer" />
